@@ -6,7 +6,7 @@
   "platelets_min": -1,
   "bun_max": 1,
   "creatinine_max": 1,
-  "glucose_max": 1,
+  "glucose_max": 0,
   "calcium_min": -1,
   "sodium_min": -1,
   "potassium_max": 1,

@@ -1,301 +1,312 @@
-#!/usr/bin/env python3
-"""Knowledge-only simulator: adult ICU admissions with principal diagnosis of pneumonia.
+"""Knowledge-only simulator: adult ICU pneumonia cohort (still in ICU at 30 h).
 
-Usage: python simulador.py N saida.csv
+Usage: python simulador.py 20000 saida.csv
 
-Structure (all parameters chosen from clinical knowledge, no patient data used):
-  1. latents  : demographics, comorbid state, pneumonia subtype, sepsis severity,
-                organ dysfunctions (shock, respiratory failure, AKI, hypoxic hepatitis, DIC)
-  2. labs     : most abnormal value in the -6h/+24h window, conditional on latents
-  3. outcome  : in-hospital death, logistic in latents + (true) labs
-  4. ordering : which labs were measured, separate random stream
+Structure (generative / causal):
+  1. latents: pneumonia subtype, chronic comorbid state, acute severity,
+     organ dysfunctions (shock, AKI, hypoxic hepatitis, coagulopathy)
+  2. labs (worst value in first 24 h) conditional on latents, log-normal where
+     the biology is right-skewed, with shared noise terms for correlated labs
+  3. outcome (hospital death) = logistic(latents + labs)
+  4. test-ordering model on a SEPARATE random stream: panels go missing
+     together, suspicion-driven tests depend on the latent state
+
+No patient data were used; every number below is a textbook-level prior.
+Only the standard library and numpy.
 """
-import csv
 import sys
-
+import csv
 import numpy as np
 
-SEED = 20240404
-COLS = ["age", "male", "wbc_max", "hematocrit_min", "platelets_min", "bun_max",
-        "creatinine_max", "glucose_max", "calcium_min", "sodium_min", "potassium_max",
-        "bicarbonate_min", "aniongap_max", "lactate_max", "ast_max", "alt_max",
-        "bilirubin_max", "albumin_min", "ldh_max", "inr_max", "lipase_max", "outcome"]
-DECIMALS = {"age": 0, "male": 0, "wbc_max": 1, "hematocrit_min": 1, "platelets_min": 0,
-            "bun_max": 0, "creatinine_max": 1, "glucose_max": 0, "calcium_min": 1,
-            "sodium_min": 0, "potassium_max": 1, "bicarbonate_min": 0, "aniongap_max": 0,
+SEED_STATE = 20261011
+SEED_ORDER = 77040411
+
+COLUMNS = ["age", "male", "wbc_max", "hematocrit_min", "platelets_min", "bun_max",
+           "creatinine_max", "glucose_max", "calcium_min", "sodium_min",
+           "potassium_max", "bicarbonate_min", "aniongap_max", "lactate_max",
+           "ast_max", "alt_max", "bilirubin_max", "albumin_min", "ldh_max",
+           "inr_max", "lipase_max", "outcome"]
+
+# decimals written per lab column
+DECIMALS = {"wbc_max": 1, "hematocrit_min": 1, "platelets_min": 0, "bun_max": 0,
+            "creatinine_max": 1, "glucose_max": 0, "calcium_min": 1, "sodium_min": 0,
+            "potassium_max": 1, "bicarbonate_min": 0, "aniongap_max": 0,
             "lactate_max": 1, "ast_max": 0, "alt_max": 0, "bilirubin_max": 1,
-            "albumin_min": 1, "ldh_max": 0, "inr_max": 1, "lipase_max": 0, "outcome": 0}
-INTERCEPT = -3.40  # tuned once so that in-hospital mortality is ~20%
+            "albumin_min": 1, "ldh_max": 0, "inr_max": 1, "lipase_max": 0}
+
+OUTCOME_INTERCEPT = -3.15  # calibrated once so that hospital mortality is ~17-18 %
 
 
 def sig(x):
     return 1.0 / (1.0 + np.exp(-x))
 
 
-def simulate(n, seed=SEED):
-    rng = np.random.default_rng(seed)          # clinical stream
-    rng_ord = np.random.default_rng(seed + 1)  # test-ordering stream
-    N = rng.standard_normal
-    U = rng.random
+def simulate(n):
+    rng = np.random.default_rng(SEED_STATE)     # patient state, labs, outcome
+    rng_ord = np.random.default_rng(SEED_ORDER)  # test ordering only
 
     def bern(p):
-        return (U(n) < p).astype(float)
+        return (rng.random(n) < p).astype(float)
 
-    # ---------------------------------------------------------------- 1. latents
-    # age: mostly elderly, with a younger tail (immunocompromised, viral, substance use)
-    young = U(n) < 0.22
-    age = np.where(young, rng.normal(45, 12, n), rng.normal(71, 12.5, n))
-    age = np.clip(np.round(age), 18, 97)
-    a = (age - 65.0) / 15.0
-    male = bern(0.56)
+    def z():
+        return rng.standard_normal(n)
 
-    # comorbid state
-    immuno = bern(sig(-1.75 - 0.25 * a))                 # heme/solid cancer on chemo, transplant, HIV
-    ckd = bern(sig(-1.75 + 0.55 * a))
-    esrd = ckd * bern(0.22)
-    diabetes = bern(sig(-0.85 + 0.25 * a - 0.15 * a * a))
-    alcohol = bern(sig(-2.3 - 0.35 * a + 0.5 * male))
-    cirrhosis = bern(sig(-3.3 - 0.2 * a + 1.8 * alcohol))
-    chf = bern(sig(-1.35 + 0.7 * a))
-    copd = bern(sig(-1.25 + 0.35 * a))
-    frail = bern(sig(-1.6 + 1.0 * a + 0.5 * immuno))     # malnutrition / nursing-home / debility
-    warfarin = bern(sig(-2.9 + 0.9 * a + 0.6 * chf))     # anticoagulated (AF, valves)
+    # ------------------------------------------------------------------ 1. latents
+    # subtype: 0 community-acquired bacterial/unspecified, 1 healthcare-associated /
+    # hospital-type (gram-negative, MRSA), 2 viral (influenza etc.),
+    # 3 immunocompromised host (heme malignancy, transplant, HIV/PCP, chemo)
+    subtype = rng.choice(4, size=n, p=[0.50, 0.24, 0.13, 0.13])
+    cap, hcap, viral, immuno = [(subtype == k).astype(float) for k in range(4)]
 
-    # pneumonia subtype: 0 typical bacterial CAP, 1 viral (influenza etc.),
-    # 2 hospital/healthcare-associated gram-negative/MRSA, 3 opportunistic (PJP, fungal, CMV)
-    w = np.stack([0.50 + 0 * a, 0.14 + 0 * a, 0.26 + 0.10 * frail + 0.06 * immuno,
-                  0.01 + 0.22 * immuno], axis=1)
-    w = w / w.sum(1, keepdims=True)
-    subtype = (U(n)[:, None] > np.cumsum(w, 1)).sum(1)
-    viral = (subtype == 1).astype(float)
-    hap = (subtype == 2).astype(float)
-    opport = (subtype == 3).astype(float)
+    age_mu = np.array([67.0, 71.0, 61.0, 58.0])[subtype]
+    age = np.clip(np.rint(age_mu + 16.0 * z()), 18, 95)
+    # left tail: young patients do exist (influenza, substance use, immunosuppression)
+    agec = (age - 65.0) / 10.0
+    male = bern(0.56 + 0.02 * hcap)
 
-    # global sepsis severity (standardised-ish)
-    sev = (N(n) + 0.20 * a + 0.30 * immuno + 0.25 * hap + 0.25 * cirrhosis
-           + 0.15 * frail - 0.10 * viral - 0.12)
-    # organ dysfunctions
-    shock = bern(sig(-1.55 + 1.35 * sev + 0.3 * cirrhosis))
-    resp = 0.55 * sev + 0.84 * N(n) + 0.45 * viral + 0.55 * opport + 0.15 * copd  # hypoxaemia / ARDS
-    aki = bern(sig(-1.05 + 0.85 * sev + 0.8 * shock + 0.5 * ckd + 0.25 * a + 0.4 * cirrhosis)) * (1 - esrd)
-    aki_mag = aki * np.abs(rng.normal(0.55, 0.40, n))     # log-multiplier on creatinine
-    hyp_liver = bern(sig(-4.3 + 0.9 * sev + 1.6 * shock + 0.7 * chf))          # hypoxic hepatitis
-    dic = bern(sig(-4.2 + 1.1 * sev + 1.1 * shock + 0.5 * immuno))
-    neutropenic = immuno * bern(0.17)
-    hypercap = copd * bern(0.40)                           # chronic CO2 retainer
-    dehyd = 0.6 * N(n) + 0.35 * frail + 0.25 * a + 0.3 * sev   # volume depletion / prerenal state
-    stress = 0.6 * sev + 0.8 * N(n)                        # catecholamine / steroid drive
-    nutr = N(n)                                            # shared nutritional / inflammatory factor
+    # chronic comorbid state
+    frailty = 0.35 * agec + 0.6 * hcap + 0.3 * immuno + z()          # malnutrition / frailty
+    ckd = bern(sig(-1.75 + 0.35 * agec + 0.3 * hcap))
+    esrd = ckd * bern(0.20)
+    cirrh = bern(sig(-2.9 - 0.15 * agec + 0.25 * male))
+    alcohol = np.maximum(cirrh * bern(0.5), bern(sig(-2.6 - 0.2 * agec + 0.5 * male)))
+    diab = bern(sig(-0.95 + 0.12 * agec - 0.02 * agec ** 2 + 0.4 * ckd))
+    copd = bern(sig(-1.25 + 0.25 * agec - 0.5 * immuno))
+    hypercap = copd * bern(0.40)                                      # chronic CO2 retainer
+    chf = bern(sig(-1.4 + 0.45 * agec + 0.5 * ckd))
+    malig = np.maximum(immuno * bern(0.60), bern(sig(-2.5 + 0.2 * agec)))
+    hememalig = immuno * malig * bern(0.6)
+    warfarin = bern(sig(-3.1 + 0.45 * agec + 0.9 * chf))
+    steroid = np.maximum(immuno * bern(0.5), copd * bern(0.45))
 
-    # ---------------------------------------------------------------- 2. labs
-    L = {}
-    # white cells
-    wbc = np.exp(np.log(13.2) + 0.48 * N(n) + 0.10 * sev - 0.28 * viral - 0.15 * opport
-                 + 0.15 * stress * 0.5)
-    lowresp = bern(sig(-3.6 + 0.6 * sev + 0.5 * a))        # overwhelming sepsis with leukopenia
-    wbc = np.where(lowresp == 1, np.exp(np.log(2.8) + 0.45 * N(n)), wbc)
-    wbc = np.where(neutropenic == 1, np.exp(np.log(0.7) + 0.9 * N(n)), wbc)
-    cll = bern(0.004)
-    wbc = np.where(cll == 1, wbc * np.exp(1.2 + 0.5 * np.abs(N(n))), wbc)
-    L["wbc_max"] = np.clip(wbc, 0.1, 250)
+    # acute severity and organ dysfunctions
+    sev = z() + 0.15 * hcap + 0.25 * immuno + 0.10 * viral + 0.10 * agec * 0.5
+    shock = bern(sig(-1.45 + 0.95 * sev + 0.4 * cirrh + 0.2 * hcap))
+    aki = bern(sig(-1.55 + 0.65 * sev + 0.9 * shock + 0.6 * ckd + 0.15 * agec + 0.4 * cirrh)) * (1 - esrd)
+    aki_sev = aki * np.exp(0.45 * z())                                # graded AKI
+    hyp_hep = bern(sig(-4.6 + 0.5 * sev + 1.9 * shock + 0.6 * chf + 0.7 * cirrh))  # shock liver
+    coag = bern(sig(-3.6 + 0.7 * sev + 1.5 * shock + 0.8 * hememalig + 0.8 * hyp_hep))  # DIC-like
+    neutropenic = immuno * bern(0.14 + 0.25 * hememalig)
+    pancreatitis = bern(0.012 + 0.03 * alcohol)
+    abdo = np.maximum(pancreatitis, bern(0.08 + 0.05 * cirrh))        # abdominal complaint
+    volume_depl = bern(sig(-1.4 + 0.3 * agec + 0.4 * hcap + 0.3 * sev))
 
-    # hematocrit
-    hct = (32.0 + 5.3 * N(n) + 1.6 * male - 3.2 * ckd - 2.0 * esrd - 3.5 * immuno
-           - 2.0 * cirrhosis - 0.9 * sev - 1.2 * frail + 2.2 * hypercap + 1.0 * dehyd
-           - 0.5 * np.maximum(a, 0))
-    L["hematocrit_min"] = np.clip(hct, 12, 58)
+    # shared noise terms that tie labs together
+    e_renal, e_liver, e_inflam, e_acid = z(), z(), z(), z()
 
-    # platelets
-    plt = np.exp(np.log(205) + 0.43 * N(n) - 0.62 * cirrhosis - 0.75 * dic - 0.30 * immuno
-                 - 0.9 * neutropenic - 0.10 * sev - 0.12 * shock - 0.10 * viral
-                 + 0.12 * hap)
-    L["platelets_min"] = np.clip(plt, 3, 1100)
+    # ------------------------------------------------------------------ 2. labs
+    lab = {}
 
-    # renal
-    e_ren = N(n)
-    creat = np.exp(np.log(0.86) + 0.13 * male + 0.24 * e_ren + 0.62 * ckd + 1.15 * esrd
-                   + aki_mag * (1.0 + 0.5 * shock) - 0.12 * frail * (1 - ckd) - 0.10 * cirrhosis * (1 - aki)
-                   + 0.12 * dehyd)
-    L["creatinine_max"] = np.clip(creat, 0.2, 18)
-    steroid_gi = bern(0.08)                                # catabolic / GI-bleed urea load
-    bun = np.exp(np.log(17.5) + 0.85 * np.log(creat / 0.9) - 0.30 * esrd + 0.22 * dehyd
-                 + 0.12 * a + 0.30 * N(n) + 0.35 * steroid_gi + 0.10 * chf - 0.15 * cirrhosis * (1 - aki))
-    L["bun_max"] = np.clip(bun, 2, 240)
-    uremia = np.maximum(np.log(creat / 1.3), 0)
-
-    # glucose
-    glu = np.exp(np.log(128) + 0.24 * N(n) + diabetes * (0.38 + 0.30 * np.abs(N(n)))
-                 + 0.10 * stress + 0.06 * copd)
-    dka_hhs = diabetes * bern(0.02)
-    glu = np.where(dka_hhs == 1, glu * np.exp(0.7 + 0.3 * np.abs(N(n))), glu)
-    L["glucose_max"] = np.clip(glu, 45, 1400)
-
-    # albumin (negative acute phase reactant + nutrition + liver synthesis)
-    alb = (3.05 + 0.42 * nutr + 0.25 * N(n) - 0.22 * sev - 0.15 * shock - 0.45 * cirrhosis
-           - 0.30 * frail - 0.20 * immuno - 0.10 * a - 0.12 * hap + 0.12 * viral)
+    # albumin first (drives calcium and anion gap)
+    alb = (3.05 - 0.22 * sev - 0.22 * frailty - 0.55 * cirrh - 0.15 * malig - 0.12 * shock
+           - 0.05 * agec + 0.45 * z())
     alb = np.clip(alb, 1.0, 5.0)
-    L["albumin_min"] = alb
+    lab["albumin_min"] = alb
 
-    # calcium (total; tracks albumin; falls in sepsis and renal failure)
-    ca = (8.25 + 0.55 * (alb - 3.0) + 0.50 * N(n) - 0.15 * sev - 0.15 * shock - 0.25 * ckd
-          - 0.20 * aki + 0.05 * dehyd)
-    hyperca = immuno * bern(0.03)
-    ca = np.where(hyperca == 1, 11.3 + 1.2 * np.abs(N(n)), ca)
-    L["calcium_min"] = np.clip(ca, 4.5, 15.5)
+    # WBC: leukocytosis with bacterial infection, steroids; lower in viral;
+    # neutropenia in chemo patients; sepsis-related leukopenia in the sickest
+    lw = (np.log(13.0) + 0.10 * cap + 0.12 * hcap - 0.30 * viral - 0.25 * immuno
+          + 0.14 * sev + 0.15 * steroid + 0.20 * e_inflam + 0.42 * z())
+    wbc = np.exp(lw)
+    leukopenic = bern(sig(-4.0 + 0.8 * sev + 0.6 * shock + 0.6 * cirrh))
+    wbc = np.where(leukopenic == 1, np.exp(np.log(2.6) + 0.4 * z()), wbc)
+    wbc = np.where(neutropenic == 1, np.exp(np.log(0.7) + 0.9 * z()), wbc)
+    cll = hememalig * bern(0.08)
+    wbc = np.where(cll == 1, wbc * np.exp(1.2 + 0.6 * np.abs(z())), wbc)
+    lab["wbc_max"] = np.clip(wbc, 0.1, 250.0)
 
-    # sodium: SIADH / hypervolaemic hyponatraemia vs. hypernatraemia of the dehydrated frail
-    na = 137.3 + 3.6 * N(n) - 1.8 * cirrhosis - 1.0 * chf + 1.4 * dehyd * frail - 0.4 * sev
-    siadh = bern(sig(-2.2 + 0.3 * a + 0.4 * alcohol))
-    na = na - siadh * (5.0 + 4.0 * np.abs(N(n)))
-    hyperna = bern(sig(-3.6 + 1.3 * frail + 0.7 * dehyd + 0.3 * a))
-    na = na + hyperna * (8.0 + 5.0 * np.abs(N(n)))
-    na = na - 1.6 * np.maximum((glu - 250) / 100.0, 0)     # dilutional effect of hyperglycaemia
-    L["sodium_min"] = np.clip(na, 104, 178)
+    # hematocrit (min): anemia of chronic disease, CKD, malignancy, dilution with resuscitation
+    hct = (32.5 + 1.5 * male - 1.3 * frailty - 3.0 * ckd - 2.5 * malig - 2.5 * hememalig
+           - 2.5 * cirrh - 1.0 * sev - 1.5 * shock + 2.5 * hypercap + 1.5 * volume_depl
+           - 0.4 * agec + 5.0 * z())
+    lab["hematocrit_min"] = np.clip(hct, 12.0, 60.0)
 
-    # lactate
-    lac = np.exp(np.log(1.55) + 0.40 * N(n) + 0.20 * sev + 0.55 * shock + 0.30 * cirrhosis
-                 + 0.80 * hyp_liver + 0.10 * stress + 0.25 * dic)
-    L["lactate_max"] = np.clip(lac, 0.3, 28)
+    # platelets (min)
+    lp = (np.log(205.0) + 0.10 * e_inflam - 0.07 * sev - 0.60 * cirrh - 0.75 * coag
+          - 0.55 * hememalig - 0.35 * neutropenic - 0.12 * shock - 0.10 * viral
+          - 0.03 * agec + 0.46 * z())
+    lab["platelets_min"] = np.clip(np.exp(lp), 3.0, 1200.0)
 
-    # acid-base
-    ketosis = dka_hhs * (6 + 6 * U(n)) + alcohol * bern(0.05) * 5
-    e_ag = N(n)
-    ag = (13.3 + 2.3 * e_ag + 1.05 * np.maximum(lac - 1.5, 0) + 3.2 * uremia + 1.5 * esrd
-          + ketosis + 0.8 * (alb - 3.0))
-    L["aniongap_max"] = np.clip(ag, 3, 48)
-    hco3 = (24.2 + 3.1 * N(n) + 6.0 * hypercap + 1.0 * copd * (1 - hypercap) + 1.0 * chf
-            - 0.90 * np.maximum(lac - 1.5, 0) - 2.6 * uremia - 0.8 * ketosis
-            - 0.6 * sev - 0.5 * e_ag + 0.8 * np.maximum(resp, 0) * copd)
-    L["bicarbonate_min"] = np.clip(hco3, 4, 50)
+    # renal pair: BUN and creatinine share e_renal
+    lcr = (np.log(0.85) + 0.17 * male - 0.10 * frailty * 0.5 + 0.62 * ckd + 1.35 * esrd
+           + 0.75 * aki_sev + 0.08 * sev + 0.08 * volume_depl + 0.22 * e_renal + 0.20 * z())
+    creat = np.clip(np.exp(lcr), 0.2, 20.0)
+    lbun = (np.log(18.0) + 0.10 * agec + 0.50 * ckd + 0.55 * esrd + 0.62 * aki_sev
+            + 0.12 * sev + 0.22 * volume_depl + 0.18 * steroid + 0.10 * chf - 0.20 * cirrh * (1 - aki)
+            + 0.24 * e_renal + 0.30 * z())
+    bun = np.clip(np.exp(lbun), 2.0, 250.0)
+    lab["creatinine_max"] = creat
+    lab["bun_max"] = bun
 
-    # potassium
-    k = (4.35 + 0.50 * N(n) + 0.45 * uremia + 0.35 * esrd + 0.035 * np.maximum(24 - hco3, 0) * 2
-         + 0.08 * shock + 0.10 * diabetes - 0.08 * stress)
-    L["potassium_max"] = np.clip(k, 2.4, 9.5)
+    # glucose (max): stress hyperglycaemia, diabetes, steroids
+    lg = (np.log(132.0) + 0.38 * diab + 0.10 * sev + 0.14 * steroid + 0.06 * shock
+          + (0.26 + 0.14 * diab) * z())
+    glu = np.exp(lg)
+    dka_hhs = diab * bern(0.02)
+    glu = np.where(dka_hhs == 1, glu * np.exp(0.7 + 0.3 * np.abs(z())), glu)
+    lab["glucose_max"] = np.clip(glu, 45.0, 1500.0)
 
-    # liver panel
-    e_tr = N(n)                                            # shared hepatocellular noise
-    hl_mag = hyp_liver * (2.2 + 1.1 * np.abs(N(n)))
-    ast = np.exp(np.log(31) + 0.50 * e_tr + 0.30 * N(n) + hl_mag + 0.45 * cirrhosis
-                 + 0.45 * alcohol + 0.20 * shock + 0.12 * sev + 0.20 * viral + 0.10 * chf)
-    alt = np.exp(np.log(24) + 0.50 * e_tr + 0.38 * N(n) + 0.85 * hl_mag + 0.10 * cirrhosis
-                 + 0.05 * alcohol + 0.15 * shock + 0.08 * sev + 0.20 * viral - 0.12 * a
-                 + 0.10 * chf)
-    L["ast_max"] = np.clip(ast, 5, 20000)
-    L["alt_max"] = np.clip(alt, 3, 15000)
-    bili = np.exp(np.log(0.55) + 0.50 * N(n) + 1.15 * cirrhosis * (0.6 + 0.8 * U(n))
-                  + 0.16 * sev + 0.22 * shock + 0.45 * hyp_liver + 0.25 * dic
-                  + 0.12 * chf + 0.10 * male)
-    L["bilirubin_max"] = np.clip(bili, 0.1, 50)
+    # lactate (max)
+    ll = (np.log(1.45) + 0.16 * sev + 0.55 * shock + 0.30 * cirrh + 0.65 * hyp_hep
+          + 0.10 * (lg - np.log(132.0)) + 0.15 * e_acid + 0.42 * z())
+    lact = np.clip(np.exp(ll), 0.4, 28.0)
+    lab["lactate_max"] = lact
 
-    # LDH: lung injury, opportunistic infection, hepatocyte necrosis, haematological malignancy
-    ldh = np.exp(np.log(265) + 0.33 * N(n) + 0.16 * np.maximum(resp, -1) + 0.38 * opport
-                 + 0.20 * immuno + 0.30 * hl_mag + 0.15 * shock + 0.20 * dic + 0.10 * viral
-                 + 0.08 * sev)
-    L["ldh_max"] = np.clip(ldh, 80, 12000)
+    # bicarbonate (min): metabolic acidosis (lactate, uraemia) vs chronic hypercapnia
+    renal_acid = np.clip(np.log(creat / 1.0), 0.0, None)
+    bic = (24.0 + 5.0 * hypercap * np.exp(0.3 * z()) + 1.0 * copd - 1.1 * np.clip(lact - 1.5, 0, 12)
+           - 2.4 * renal_acid - 0.5 * sev - 1.2 * dka_hhs * 6.0 + 0.8 * chf
+           - 1.2 * e_acid + 3.0 * z())
+    bic = np.clip(bic, 4.0, 50.0)
+    lab["bicarbonate_min"] = bic
 
-    # INR
-    inr = np.exp(np.log(1.15) + 0.09 * N(n) + 0.07 * np.maximum(sev, -1) + 0.10 * shock
-                 + 0.30 * cirrhosis + 0.35 * dic + 0.14 * hl_mag + 0.05 * frail
-                 + 0.07 * (3.0 - alb))
-    inr = np.where(warfarin == 1, inr * np.exp(0.70 + 0.35 * N(n) + 0.15 * sev), inr)
-    L["inr_max"] = np.clip(inr, 0.8, 16)
+    # anion gap (max): lactate, uraemia, ketoacids; lowered by hypoalbuminaemia
+    ag = (13.0 + 0.95 * np.clip(lact - 1.5, 0, 14) + 2.6 * renal_acid + 9.0 * dka_hhs
+          + 1.0 * (alb - 3.0) + 0.9 * e_acid + 0.3 * sev + 2.2 * z())
+    lab["aniongap_max"] = np.clip(ag, 3.0, 50.0)
 
-    # lipase
-    lip = np.exp(np.log(27) + 0.65 * N(n) + 0.35 * uremia + 0.15 * shock + 0.10 * alcohol)
-    panc = bern(sig(-5.0 + 1.2 * alcohol + 0.5 * shock))
-    lip = np.where(panc == 1, lip * np.exp(2.2 + 0.8 * np.abs(N(n))), lip)
-    L["lipase_max"] = np.clip(lip, 3, 6000)
+    # sodium (min): SIADH / CHF / cirrhosis hyponatraemia; dehydration hypernatraemia
+    na = 138.0 - 1.0 * cirrh - 0.6 * chf - 0.012 * (lab["glucose_max"] - 130.0) + 3.6 * z()
+    hypo = bern(sig(-2.0 + 0.5 * cirrh + 0.3 * chf + 0.3 * cap + 0.2 * agec))
+    hyper = bern(sig(-3.1 + 0.9 * volume_depl + 0.5 * hcap + 0.3 * agec)) * (1 - hypo)
+    na = na - hypo * rng.gamma(2.0, 3.0, n) + hyper * rng.gamma(2.0, 3.5, n)
+    lab["sodium_min"] = np.clip(na, 105.0, 175.0)
 
-    # ---------------------------------------------------------------- 3. outcome
-    lp = (INTERCEPT
-          + 0.50 * a + 0.08 * np.maximum(a, 0) ** 2
-          + 0.05 * male
-          + 0.28 * sev + 0.45 * shock
-          + 0.40 * resp
-          + 0.75 * immuno + 0.35 * opport + 0.20 * hap
-          + 0.55 * cirrhosis + 0.40 * frail + 0.15 * chf
-          - 0.15 * esrd - 0.10 * diabetes
-          + 0.55 * hyp_liver + 0.50 * dic
-          # labs as carriers of extra prognostic information
-          + 0.55 * np.log(L["lactate_max"] / 1.6)
-          + 0.35 * np.log(L["bun_max"] / 20.0)
-          - 0.35 * (L["albumin_min"] - 3.0)
-          - 0.25 * np.log(L["platelets_min"] / 200.0)
-          + 0.20 * np.log(L["bilirubin_max"] / 0.6)
-          + 0.35 * np.log(np.minimum(L["inr_max"], 3.0) / 1.2) * (1 - 0.6 * warfarin)
-          - 0.03 * (np.minimum(L["bicarbonate_min"], 24) - 24)
-          + 0.03 * (L["aniongap_max"] - 13.5)
-          + 0.35 * (L["wbc_max"] < 4.0) + 0.15 * (L["wbc_max"] > 25.0)
-          + 0.04 * np.maximum(L["sodium_min"] - 145, 0) + 0.02 * np.maximum(133 - L["sodium_min"], 0)
-          - 0.012 * (L["hematocrit_min"] - 31.0)
-          + 0.15 * np.log(L["ldh_max"] / 280.0)
-          )
-    outcome = (U(n) < sig(lp)).astype(float)
+    # potassium (max)
+    k = (4.25 + 0.38 * renal_acid + 0.35 * esrd + 0.15 * aki - 0.035 * (bic - 24.0)
+         + 0.10 * diab + 0.08 * sev + 0.45 * z() + 0.25 * np.clip(z(), 0, None))
+    lab["potassium_max"] = np.clip(k, 2.4, 9.5)
 
-    # ---------------------------------------------------------------- 4. test ordering
-    R = rng_ord.random
-    work = 0.5 * sev + 0.87 * rng_ord.standard_normal(n)   # per-patient intensity of work-up
-    M = {}
-    # CBC: one tube, three results
-    cbc = R(n) < 0.997
-    M["wbc_max"] = cbc
-    M["hematocrit_min"] = cbc | (R(n) < 0.5)               # hct may also come from a blood gas
-    M["platelets_min"] = cbc & (R(n) < 0.998)              # occasional clumped sample
-    # basic metabolic panel: seven results that go missing together
-    bmp = R(n) < 0.997
-    for c in ("bun_max", "creatinine_max", "sodium_min", "potassium_max",
+    # calcium (min, total): tracks albumin; lower with sepsis, AKI; rare hypercalcaemia of malignancy
+    ca = (8.35 + 0.62 * (alb - 3.0) - 0.14 * sev - 0.18 * shock - 0.20 * aki
+          - 0.15 * pancreatitis * 4.0 + 0.10 * ckd * (1 - esrd) + 0.55 * z())
+    hyperca = malig * bern(0.04)
+    ca = ca + hyperca * rng.gamma(2.0, 0.9, n)
+    lab["calcium_min"] = np.clip(ca, 4.5, 16.0)
+
+    # liver panel: AST / ALT share e_liver; hypoxic hepatitis gives the long right tail
+    hh_mult = hyp_hep * (2.3 + 1.1 * np.abs(z()))                    # log-multiplier
+    last = (np.log(34.0) + 0.50 * cirrh + 0.35 * alcohol + 0.12 * sev + 0.22 * shock
+            + 0.20 * viral + hh_mult + 0.15 * pancreatitis + 0.42 * e_liver + 0.38 * z())
+    lalt = (np.log(25.0) + 0.15 * cirrh + 0.05 * alcohol + 0.08 * sev + 0.15 * shock
+            + 0.18 * viral + 0.85 * hh_mult - 0.08 * agec + 0.45 * e_liver + 0.40 * z())
+    lab["ast_max"] = np.clip(np.exp(last), 5.0, 25000.0)
+    lab["alt_max"] = np.clip(np.exp(lalt), 3.0, 15000.0)
+
+    lbil = (np.log(0.60) + 1.15 * cirrh + 0.14 * sev + 0.20 * shock + 0.75 * hyp_hep
+            + 0.35 * coag + 0.20 * chf * 0.5 + 0.18 * e_liver + 0.48 * z())
+    lab["bilirubin_max"] = np.clip(np.exp(lbil), 0.1, 50.0)
+
+    # LDH: lung injury, PCP / haematological disease, hypoxic hepatitis, haemolysis
+    lldh = (np.log(255.0) + 0.14 * sev + 0.30 * immuno + 0.30 * hememalig + 0.12 * viral
+            + 0.10 * shock + 0.75 * hh_mult * 0.6 + 0.25 * coag + 0.10 * e_liver + 0.36 * z())
+    lab["ldh_max"] = np.clip(np.exp(lldh), 70.0, 20000.0)
+
+    # INR: warfarin, synthetic failure, consumptive coagulopathy, malnutrition (vit K)
+    linr = (np.log(1.16) + 0.75 * warfarin * np.exp(0.35 * z()) + 0.30 * cirrh + 0.26 * coag
+            + 0.38 * hyp_hep + 0.05 * sev + 0.07 * shock + 0.035 * frailty
+            - 0.05 * (alb - 3.0) + 0.11 * z() + 0.10 * np.clip(z(), 0, None))
+    lab["inr_max"] = np.clip(np.exp(linr), 0.8, 18.0)
+
+    # lipase: mostly normal; reduced renal clearance raises it; rare true pancreatitis
+    llip = (np.log(27.0) + 0.35 * renal_acid + 0.15 * shock + 0.10 * alcohol
+            + pancreatitis * (2.6 + 0.8 * z()) + 0.65 * z())
+    lab["lipase_max"] = np.clip(np.exp(llip), 3.0, 8000.0)
+
+    # ------------------------------------------------------------------ 3. outcome
+    # hospital death; cohort already survived 30 h in ICU, so very early deaths are gone.
+    # Latent part (what the labs do not fully reveal) + direct lab part.
+    do_not_escalate = bern(sig(-2.6 + 0.75 * agec + 0.5 * frailty + 0.6 * malig))  # goals of care
+    lin = (OUTCOME_INTERCEPT
+           + 0.33 * agec
+           + 0.40 * sev
+           + 0.35 * shock
+           + 0.15 * aki
+           + 0.45 * cirrh
+           + 0.55 * malig + 0.30 * hememalig
+           + 0.30 * immuno + 0.20 * hcap - 0.10 * viral
+           + 0.18 * frailty
+           + 0.50 * hyp_hep + 0.35 * coag
+           + 0.80 * do_not_escalate
+           + 0.15 * chf - 0.10 * copd + 0.05 * male - 0.25 * esrd
+           # direct lab terms (centred)
+           + 0.38 * (ll - np.log(1.45))
+           + 0.28 * (lbun - np.log(18.0))
+           - 0.30 * (alb - 3.05)
+           - 0.18 * (lp - np.log(205.0))
+           + 0.22 * (lbil - np.log(0.60))
+           + 0.25 * np.clip(linr - np.log(1.16), -0.3, 0.6) * (1 - 0.6 * warfarin)
+           - 0.025 * np.clip(bic - 24.0, -15, 0)
+           + 0.035 * np.clip(lab["sodium_min"] - 145.0, 0, 20)
+           + 0.020 * np.clip(132.0 - lab["sodium_min"], 0, 20)
+           + 0.30 * (lab["wbc_max"] < 4.0)
+           + 0.08 * (lldh - np.log(255.0)))
+    p = sig(lin)
+    outcome = (rng.random(n) < p).astype(int)
+
+    # ------------------------------------------------------------------ 4. test ordering
+    # Separate random stream. Panels are drawn together; suspicion-driven tests depend on
+    # how sick the patient looks and on the suspected organ problem.
+    def obern(prob):
+        return rng_ord.random(n) < prob
+
+    measured = {}
+    # CBC: practically universal on ICU admission
+    cbc = obern(0.996)
+    for c in ("wbc_max", "hematocrit_min", "platelets_min"):
+        measured[c] = cbc & obern(0.999)
+    # basic metabolic panel (chem-7): universal, all analytes together; anion gap is derived
+    bmp = obern(0.995)
+    for c in ("bun_max", "creatinine_max", "glucose_max", "sodium_min", "potassium_max",
               "bicarbonate_min", "aniongap_max"):
-        M[c] = bmp
-    M["potassium_max"] = bmp | (R(n) < 0.5)                # whole-blood K from gas analyser
-    M["sodium_min"] = M["potassium_max"] & (bmp | (R(n) < 0.8))
-    M["glucose_max"] = bmp & (R(n) < 0.997)
-    M["aniongap_max"] = bmp & (R(n) < 0.995)
-    # Ca/Mg/Phos add-on: near-routine in ICU, slightly less in the mildest patients
-    M["calcium_min"] = bmp & (R(n) < sig(2.5 + 0.6 * sev + 0.5 * work + 0.8 * ckd))
-    # coagulation: lines, procedures, anticoagulation, liver disease, sepsis screen
-    M["inr_max"] = R(n) < sig(1.15 + 0.55 * sev + 0.6 * work + 2.0 * warfarin + 1.5 * cirrhosis
-                              + 0.9 * shock + 1.2 * dic + 0.4 * immuno)
-    # lactate: sepsis bundle / shock / blood-gas analyser in ventilated patients
-    M["lactate_max"] = R(n) < sig(0.35 + 0.70 * sev + 0.6 * work + 1.4 * shock + 0.45 * resp
-                                  + 0.6 * cirrhosis)
-    # hepatic panel: AST, ALT (always together) and bilirubin
-    lft = R(n) < sig(-0.05 + 0.45 * sev + 0.7 * work + 1.6 * cirrhosis + 0.6 * alcohol
-                     + 0.6 * shock + 1.5 * hyp_liver + 0.4 * immuno + 0.3 * chf)
-    M["ast_max"] = lft
-    M["alt_max"] = lft
-    M["bilirubin_max"] = lft & (R(n) < 0.975)
-    # albumin: mostly rides with the hepatic panel; alone for nutrition / calcium correction
-    M["albumin_min"] = np.where(lft, R(n) < sig(0.75 + 0.3 * work + 0.5 * cirrhosis + 0.3 * frail),
-                                R(n) < sig(-2.3 + 0.4 * work + 0.5 * frail))
-    # LDH: ordered on suspicion (PJP, haemolysis, lymphoma, pleural-fluid Light's criteria)
-    M["ldh_max"] = R(n) < sig(-2.55 + 1.5 * immuno + 1.0 * opport + 0.5 * viral + 0.35 * resp
-                              + 0.5 * work + 0.7 * lft + 0.8 * dic)
-    # lipase: abdominal pain, alcohol, unexplained shock, abnormal liver tests
-    M["lipase_max"] = R(n) < sig(-3.2 + 0.9 * alcohol + 1.0 * lft + 0.3 * sev + 0.4 * work
-                                 + 2.5 * panc + 0.4 * diabetes * dka_hhs)
+        measured[c] = bmp & obern(0.9985)
+    measured["aniongap_max"] &= measured["bicarbonate_min"] & measured["sodium_min"]
+    # calcium: part of the usual ICU "lytes + Ca/Mg/Phos" add-on, a bit less universal
+    measured["calcium_min"] = bmp & obern(sig(2.3 + 0.35 * sev + 0.5 * aki + 0.4 * shock + 0.4 * ckd))
+    # lactate: ordered on suspicion of sepsis / hypoperfusion, usually with a blood gas
+    measured["lactate_max"] = obern(sig(0.15 + 0.75 * sev + 1.5 * shock + 0.5 * cirrh
+                                        + 0.6 * hyp_hep + 0.2 * immuno))
+    # hepatic panel (AST, ALT, bilirubin together); albumin often rides on it
+    lft = obern(sig(-0.25 + 0.40 * sev + 0.7 * shock + 1.6 * cirrh + 2.0 * hyp_hep + 0.5 * alcohol
+                    + 0.5 * immuno + 0.9 * abdo + 0.3 * coag))
+    measured["ast_max"] = lft & obern(0.995)
+    measured["alt_max"] = lft & obern(0.995)
+    measured["bilirubin_max"] = lft & obern(0.985)
+    measured["albumin_min"] = np.where(lft, obern(sig(0.3 + 0.25 * frailty + 0.5 * cirrh + 0.2 * sev)),
+                                       obern(sig(-2.6 + 0.3 * frailty)))
+    # LDH: targeted test (PCP work-up, haemolysis, haematology patients, effusion criteria)
+    measured["ldh_max"] = obern(sig(-2.9 + 1.9 * immuno + 0.8 * hememalig + 0.4 * malig * (1 - immuno)
+                                    + 0.25 * sev + 0.7 * lft + 0.6 * coag))
+    # coagulation: common before lines/procedures, near-universal on warfarin or liver disease
+    measured["inr_max"] = obern(sig(0.85 + 0.45 * sev + 0.9 * shock + 2.6 * warfarin + 1.5 * cirrh
+                                    + 1.2 * coag + 0.4 * hyp_hep))
+    # lipase: only with abdominal complaint / suspicion, usually together with liver tests
+    measured["lipase_max"] = obern(sig(-3.9 + 2.6 * abdo + 1.3 * lft + 0.5 * alcohol + 0.3 * shock))
 
-    data = {"age": age, "male": male, "outcome": outcome}
-    data.update(L)
-    return data, M
+    return age.astype(int), male.astype(int), lab, measured, outcome
 
 
-def fmt(v, d):
-    return str(int(round(v))) if d == 0 else f"{v:.{d}f}"
-
-
-def main(argv):
-    if len(argv) != 3:
-        sys.exit("usage: python simulador.py N saida.csv")
-    n = int(argv[1])
-    data, M = simulate(n)
-    with open(argv[2], "w", newline="", encoding="utf-8") as f:
-        wr = csv.writer(f)
-        wr.writerow(COLS)
-        cols = [(c, data[c], M.get(c), DECIMALS[c]) for c in COLS]
+def write_csv(n, path):
+    age, male, lab, measured, outcome = simulate(n)
+    labcols = COLUMNS[2:-1]
+    rounded = {c: np.round(lab[c], DECIMALS[c]) for c in labcols}
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(COLUMNS)
         for i in range(n):
-            wr.writerow([fmt(v[i], d) if (m is None or m[i]) else "" for c, v, m, d in cols])
+            row = [int(age[i]), int(male[i])]
+            for c in labcols:
+                if measured[c][i]:
+                    d = DECIMALS[c]
+                    v = rounded[c][i]
+                    row.append(str(int(v)) if d == 0 else f"{v:.{d}f}")
+                else:
+                    row.append("")
+            row.append(int(outcome[i]))
+            w.writerow(row)
 
 
 if __name__ == "__main__":
-    main(sys.argv)
+    n_rows = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
+    out = sys.argv[2] if len(sys.argv) > 2 else "saida.csv"
+    write_csv(n_rows, out)

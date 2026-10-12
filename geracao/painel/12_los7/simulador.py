@@ -1,312 +1,302 @@
-"""Knowledge-only simulator: adult first ICU stays, outcome = ICU LOS > 7 days.
+#!/usr/bin/env python3
+"""Knowledge-only simulator: adult ICU patients still in the ICU at 30 h,
+first-24h most-abnormal labs, outcome = ICU length of stay > 7 days.
 
-Usage: python simulador.py N saida.csv
-Structure: latents (case mix, comorbidity, severity, organ dysfunctions)
--> labs (worst value in -6h..+24h) -> outcome -> test-ordering (separate stream).
-Only numpy + stdlib. Deterministic (fixed seed).
+Usage: python simulador.py 20000 saida.csv
+
+Structure (generative / causal):
+  1. latents: admission group, severity, chronic state, organ dysfunctions
+  2. labs conditional on the latents (log-normal / bounded normal, shared causes)
+  3. outcome = Bernoulli(logistic(latents + a few lab residuals))
+  4. test-ordering model on a SEPARATE random stream (panels go missing together)
+No patient data of any kind is used.
 """
 import sys
 import numpy as np
 
-SEED = 20261011
+SEED_PATIENT = 20261011
+SEED_ORDER = 77120407
+
 COLS = ["age", "male", "wbc_max", "hematocrit_min", "platelets_min", "bun_max",
         "creatinine_max", "glucose_max", "calcium_min", "sodium_min",
         "potassium_max", "bicarbonate_min", "aniongap_max", "lactate_max",
         "ast_max", "alt_max", "bilirubin_max", "albumin_min", "ldh_max",
         "inr_max", "lipase_max", "outcome"]
-DEC = {"age": 0, "male": 0, "wbc_max": 1, "hematocrit_min": 1, "platelets_min": 0,
-       "bun_max": 0, "creatinine_max": 1, "glucose_max": 0, "calcium_min": 1,
-       "sodium_min": 0, "potassium_max": 1, "bicarbonate_min": 0,
-       "aniongap_max": 0, "lactate_max": 1, "ast_max": 0, "alt_max": 0,
-       "bilirubin_max": 1, "albumin_min": 1, "ldh_max": 0, "inr_max": 1,
-       "lipase_max": 0, "outcome": 0}
 
-# case mix: name, prob, age mean, age sd, P(male), severity shift,
-#           P(invasive ventilation) at average severity, LOS>7 logit offset
-CATS = [
-    ("csurg",    0.130, 67, 11, 0.68, -0.30, 0.90, -1.00),
-    ("cardiac",  0.120, 68, 14, 0.60, -0.20, 0.18, -0.60),
-    ("sepsis",   0.130, 66, 16, 0.54,  0.70, 0.38,  0.30),
-    ("resp",     0.100, 65, 16, 0.52,  0.40, 0.58,  0.60),
-    ("neuro",    0.110, 62, 17, 0.52,  0.00, 0.33,  0.35),
-    ("trauma",   0.060, 48, 21, 0.68,  0.00, 0.38,  0.35),
-    ("gibleed",  0.060, 64, 16, 0.60, -0.10, 0.12, -0.90),
-    ("liver",    0.030, 55, 11, 0.65,  0.60, 0.28,  0.00),
-    ("panc",     0.012, 55, 16, 0.58,  0.30, 0.22,  0.50),
-    ("dka",      0.022, 42, 17, 0.50, -0.50, 0.04, -1.60),
-    ("overdose", 0.028, 40, 14, 0.52, -0.50, 0.38, -1.30),
-    ("othsurg",  0.090, 64, 14, 0.55, -0.10, 0.38, -0.10),
-    ("othmed",   0.108, 63, 17, 0.52,  0.00, 0.15, -0.40),
-]
-NAME = [c[0] for c in CATS]
-B0 = -3.72  # outcome intercept (tuned once for a ~13% rate)
+DECIMALS = {"wbc_max": 1, "hematocrit_min": 1, "platelets_min": 0, "bun_max": 0,
+            "creatinine_max": 1, "glucose_max": 0, "calcium_min": 1,
+            "sodium_min": 0, "potassium_max": 1, "bicarbonate_min": 0,
+            "aniongap_max": 0, "lactate_max": 1, "ast_max": 0, "alt_max": 0,
+            "bilirubin_max": 1, "albumin_min": 1, "ldh_max": 0, "inr_max": 1,
+            "lipase_max": 0}
+
+# admission groups ---------------------------------------------------------
+G_CSURG, G_SEPSIS, G_RESP, G_CARD, G_NEURO, G_TRAUMA, G_GI, G_SURG, G_METAB = range(9)
+#            csurg sepsis resp  card  neuro trauma GI    surg  metab
+G_PROB = [0.14, 0.17, 0.13, 0.13, 0.13, 0.08, 0.09, 0.08, 0.05]
+G_AGE_MU = [67, 66, 65, 70, 62, 48, 60, 64, 47]
+G_AGE_SD = [11, 16, 15, 14, 17, 21, 15, 15, 17]
+G_MALE = [0.70, 0.54, 0.52, 0.60, 0.52, 0.68, 0.60, 0.55, 0.52]
+G_SEV = [-0.35, 0.45, 0.25, -0.10, -0.15, -0.05, 0.15, 0.05, -0.20]
+G_VENT = [-1.0, 0.2, 1.5, -0.6, 0.5, 0.6, -0.4, 0.3, -0.6]
+G_LOS = [-1.05, 0.15, 0.45, -0.45, 0.45, 0.50, -0.30, 0.05, -0.95]
 
 
 def sig(x):
     return 1.0 / (1.0 + np.exp(-x))
 
 
-def logit(p):
-    return np.log(p / (1.0 - p))
+def bern(rng, p):
+    return rng.random(np.shape(p)) < p
 
 
 def simulate(n):
-    ss = np.random.SeedSequence(SEED)
-    s_phys, s_ord = ss.spawn(2)
-    rng = np.random.default_rng(s_phys)   # physiology + outcome
-    rord = np.random.default_rng(s_ord)   # test ordering (separate stream)
-    N = lambda sd=1.0: rng.normal(0.0, sd, n)
-    U = lambda: rng.random(n)
+    rng = np.random.default_rng(SEED_PATIENT)   # patient / physiology stream
+    rng_o = np.random.default_rng(SEED_ORDER)   # test-ordering stream
 
-    # ---------------- 1. latents ----------------
-    p = np.array([c[1] for c in CATS]); p = p / p.sum()
-    cat = rng.choice(len(CATS), size=n, p=p)
-    arr = lambda j: np.array([c[j] for c in CATS], dtype=float)[cat]
-    is_ = {nm: (cat == k) for k, nm in enumerate(NAME)}
-    f = lambda **kw: sum(v * is_[k].astype(float) for k, v in kw.items())
+    # ------------------------------------------------------------ 1. latents
+    g = rng.choice(9, size=n, p=G_PROB)
+    is_ = [g == k for k in range(9)]
+    age = np.rint(np.clip(rng.normal(np.take(G_AGE_MU, g), np.take(G_AGE_SD, g)), 18, 97))
+    male = bern(rng, np.take(G_MALE, g)).astype(int)
+    age_z = (age - 63.0) / 16.0
 
-    age = np.clip(arr(2) + arr(3) * N(), 18, 97)
-    # second mode of young adults in trauma
-    young = is_["trauma"] & (U() < 0.35)
-    age = np.where(young, np.clip(27 + 8 * N(), 18, 60), age)
-    male = (U() < arr(4)).astype(int)
+    sev = rng.normal(np.take(G_SEV, g) + 0.12 * age_z, 1.0)   # acute severity
 
-    ckd = U() < sig(-2.2 + 0.035 * (age - 63) + f(cardiac=0.4, othmed=0.5))
-    esrd = ckd & (U() < 0.22)
-    diab = U() < np.where(is_["dka"], 0.95, sig(-1.1 + 0.012 * (age - 60) + 0.4 * ckd))
-    cirr = U() < f(liver=0.88, gibleed=0.22, sepsis=0.06, othmed=0.04, panc=0.08,
-                   overdose=0.04, resp=0.03, trauma=0.02, neuro=0.02, cardiac=0.02,
-                   csurg=0.005, othsurg=0.04, dka=0.02)
-    malig = U() < f(sepsis=0.20, resp=0.15, othsurg=0.25, othmed=0.22, gibleed=0.10,
-                    neuro=0.10, liver=0.10, cardiac=0.05, csurg=0.03, trauma=0.03,
-                    panc=0.06, dka=0.02, overdose=0.01)
-    chf = U() < sig(-2.0 + 0.03 * (age - 63) + f(cardiac=1.3, csurg=0.6, resp=0.4) + 0.5 * ckd)
-    warf = U() < sig(-3.3 + 0.03 * (age - 65) + f(cardiac=0.8, csurg=0.5, neuro=0.4, gibleed=0.8) + 0.5 * chf)
+    # chronic state
+    diabetes = bern(rng, sig(-1.1 + 0.35 * age_z + 0.5 * is_[G_CSURG] + 0.4 * is_[G_CARD]
+                             + 1.2 * is_[G_METAB] - 0.6 * is_[G_TRAUMA]))
+    ckd = bern(rng, sig(-2.3 + 0.6 * age_z + 0.6 * diabetes + 0.4 * is_[G_CARD]
+                        + 0.6 * is_[G_METAB] - 0.8 * is_[G_TRAUMA]))
+    esrd = ckd & bern(rng, np.full(n, 0.22))
+    cirrhosis = bern(rng, sig(-3.6 + 2.6 * is_[G_GI] + 0.7 * is_[G_SEPSIS] - 0.3 * age_z
+                              + 0.3 * male - 1.0 * is_[G_CSURG]))
+    chf = bern(rng, sig(-2.0 + 0.6 * age_z + 1.6 * is_[G_CARD] + 0.5 * is_[G_CSURG] + 0.5 * ckd))
+    warfarin = bern(rng, sig(-2.9 + 0.6 * age_z + 1.0 * chf + 0.5 * is_[G_CARD]))
+    copd_co2 = bern(rng, sig(-3.0 + 2.0 * is_[G_RESP] + 0.3 * age_z))   # chronic CO2 retainer
+    heme_malig = bern(rng, sig(-4.3 + 1.2 * is_[G_SEPSIS] + 0.6 * is_[G_RESP]))
 
-    # global acute severity (z-like)
-    sev = arr(5) + 0.010 * (age - 63) + 0.25 * cirr + 0.2 * malig + 0.15 * ckd + N()
-    pos = lambda x: np.maximum(x, 0.0)
+    # acute syndromes / organ dysfunction
+    inflam = bern(rng, sig(-1.2 + 0.5 * sev + 2.6 * is_[G_SEPSIS] + 1.3 * is_[G_RESP]
+                           + 0.8 * is_[G_SURG] + 0.5 * is_[G_GI] + 0.4 * is_[G_TRAUMA]))
+    shock = bern(rng, sig(-2.5 + 1.25 * sev + 1.1 * is_[G_SEPSIS] + 0.4 * is_[G_CSURG]
+                          + 0.4 * is_[G_CARD] + 0.5 * is_[G_GI] + 0.3 * is_[G_TRAUMA]))
+    vent = bern(rng, sig(-0.75 + 0.95 * sev + np.take(G_VENT, g) + 0.5 * shock))  # needs MV beyond day 1
+    aki = bern(rng, sig(-1.9 + 0.75 * sev + 1.0 * shock + 0.6 * ckd + 0.4 * cirrhosis
+                        + 0.3 * age_z + 0.4 * is_[G_SEPSIS] + 0.5 * is_[G_METAB]
+                        - 0.5 * is_[G_NEURO])) & ~esrd
+    bleed = bern(rng, sig(-3.0 + 2.6 * is_[G_GI] + 1.7 * is_[G_TRAUMA] + 1.1 * is_[G_CSURG]
+                          + 1.0 * is_[G_SURG] + 0.3 * sev))
+    pancreatitis = bern(rng, np.where(is_[G_GI], 0.15, 0.006))
+    dka = bern(rng, np.where(is_[G_METAB], 0.34, 0.004) * np.where(diabetes, 1.0, 0.12))
+    toxic = is_[G_METAB] & ~dka & bern(rng, np.full(n, 0.45))            # overdose / alcohol
+    shock_liver = bern(rng, sig(-4.3 + 2.3 * shock + 0.6 * sev + 0.8 * chf * is_[G_CARD]
+                                + 1.5 * (toxic & bern(rng, np.full(n, 0.2)))))
+    mi = is_[G_CARD] & bern(rng, np.full(n, 0.45))
+    rhabdo = bern(rng, sig(-4.2 + 1.8 * is_[G_TRAUMA] + 1.2 * toxic + 0.4 * sev))
+    dic = bern(rng, sig(-5.0 + 1.5 * shock + 1.0 * inflam + 0.5 * sev + 1.0 * heme_malig))
 
-    # organ dysfunction latents
-    hyp = 0.60 * sev + f(sepsis=0.6, liver=0.4, csurg=0.45, trauma=0.4, panc=0.3,
-                         gibleed=0.25, dka=0.2, cardiac=0.1) + 0.2 * chf + N(0.75)   # hypoperfusion
-    aki = 0.45 * sev + 0.40 * pos(hyp) + f(sepsis=0.3, liver=0.4, panc=0.3, dka=0.5,
-                                           othmed=0.2, cardiac=0.15) - 0.5 + N(0.8)
-    infl = 0.40 * sev + f(sepsis=0.9, resp=0.5, panc=0.8, trauma=0.5, csurg=0.5,
-                          othsurg=0.4, dka=0.4) + N()
-    bleed = 0.20 * sev + f(gibleed=1.6, trauma=0.9, csurg=1.0, othsurg=0.7, liver=0.5) + N(0.7)
-    vent = U() < sig(logit(arr(6)) + 0.9 * (sev - arr(5)) + 0.3 * pos(hyp) * (~is_["csurg"]))
+    # ------------------------------------------------------------- 2. labs
+    def ln(mu_log, sd):
+        return np.exp(rng.normal(mu_log, sd, n))   # always one draw per patient
 
-    # ---------------- 2. labs (true worst-in-window values) ----------------
-    L = {}
-    # albumin first (feeds calcium, anion gap)
-    alb = (3.55 - 0.28 * pos(infl) - 0.22 * sev - 0.65 * cirr - 0.30 * malig
-           - 0.008 * (age - 60) - 0.18 * pos(bleed) - 0.15 * ckd + N(0.42))
-    L["albumin_min"] = np.clip(alb, 1.0, 5.3)
-    alb = L["albumin_min"]
+    # CBC
+    wbc = ln(np.log(10.0) + 0.38 * inflam + 0.07 * sev + 0.20 * is_[G_CSURG] + 0.22 * is_[G_TRAUMA]
+             + 0.12 * is_[G_SURG] + 0.25 * dka + 0.20 * pancreatitis - 0.15 * cirrhosis, 0.38)
+    neutropenic = heme_malig & bern(rng, np.full(n, 0.45))
+    wbc = np.where(neutropenic, wbc * ln(np.log(0.08), 0.9), wbc)
+    wbc = np.where(heme_malig & ~neutropenic & bern(rng, np.full(n, 0.15)), wbc * ln(np.log(5), 0.7), wbc)
+    wbc = np.clip(wbc, 0.1, 250)
 
-    wbc = np.exp(np.log(9.6) + 0.20 * infl + 0.06 * sev + N(0.30))
-    low = (malig & (U() < 0.12)) | (is_["sepsis"] & (U() < 0.06)) | (cirr & (U() < 0.10))
-    wbc = np.where(low, np.exp(np.log(2.4) + N(0.6)), wbc)
-    blast = malig & (U() < 0.015)
-    wbc = np.where(blast, np.exp(np.log(60) + N(0.7)), wbc)
-    L["wbc_max"] = np.clip(wbc, 0.1, 250)
+    hct = rng.normal(33.5 + 2.2 * male - 1.6 * sev - 6.0 * bleed - 4.5 * is_[G_CSURG]
+                     - 2.5 * ckd - 2.0 * esrd - 2.5 * cirrhosis - 3.5 * heme_malig
+                     - 1.0 * inflam - 0.8 * age_z + 2.5 * copd_co2 + 3.0 * dka
+                     + 2.0 * is_[G_NEURO] + 1.5 * is_[G_CARD], 4.8)
+    hct = np.clip(hct, 11, 58)
 
-    hct = (36.5 + 2.8 * male - 3.3 * pos(bleed) - 1.0 * sev - 3.0 * ckd - 2.0 * malig
-           - 2.0 * cirr - 0.04 * (age - 60) + 2.5 * is_["dka"] + 2.0 * is_["resp"] * (U() < 0.3)
-           + N(4.6))
-    L["hematocrit_min"] = np.clip(hct, 11, 60)
+    plt_ = ln(np.log(205) - 0.60 * cirrhosis - 0.10 * sev - 0.14 * shock - 0.28 * is_[G_CSURG]
+              - 0.15 * bleed - 0.9 * dic - 0.9 * heme_malig - 0.05 * age_z
+              + 0.10 * inflam * (sev < 0), 0.42)
+    plt_ = np.clip(plt_, 3, 1100)
 
-    plt = np.exp(np.log(218) - 0.10 * sev - 0.15 * pos(bleed) - 0.60 * cirr
-                 - 0.12 * pos(hyp) * is_["sepsis"] - 0.25 * (malig & (U() < 0.3))
-                 + 0.10 * pos(infl) * (~is_["sepsis"]) - 0.20 * is_["csurg"] + N(0.40))
-    L["platelets_min"] = np.clip(plt, 3, 1200)
+    # kidney
+    creat_base = ln(np.log(0.80) + 0.16 * male + 0.05 * age_z, 0.22)
+    creat = creat_base * np.where(ckd & ~esrd, ln(0.65, 0.40), 1.0) \
+        * np.where(aki, 1.0 + ln(-0.1 + 0.20 * sev, 0.75), 1.0) \
+        * np.where(rhabdo, ln(0.3, 0.4), 1.0)
+    creat = np.where(esrd, ln(np.log(6.2), 0.38), creat)
+    creat = np.clip(creat, 0.2, 20)
+    bun_ratio = ln(np.log(17.0) + 0.14 * age_z + 0.30 * (bleed & is_[G_GI]) + 0.12 * sev
+                   + 0.18 * chf + 0.15 * aki - 0.20 * cirrhosis - 0.75 * esrd
+                   - 0.25 * ckd * ~esrd, 0.33)
+    bun = np.clip(creat * bun_ratio, 2, 250)
 
-    base_cr = np.exp(np.log(0.78 + 0.17 * male) + 0.003 * (age - 60) + N(0.17))
-    cr = base_cr * np.exp(0.52 * pos(aki) + 0.10 * pos(aki) ** 2)
-    cr = np.where(ckd, cr * np.exp(np.log(1.9) + N(0.35)), cr)
-    cr = np.where(esrd, np.exp(np.log(6.0) + N(0.35)), cr)
-    cr = np.where(cirr & ~esrd, cr * 0.9, cr)
-    L["creatinine_max"] = np.clip(cr, 0.2, 18)
-    cr = L["creatinine_max"]
+    # glucose
+    glu = ln(np.log(138) + 0.30 * diabetes + 0.07 * sev + 0.10 * is_[G_CSURG] + 0.06 * inflam
+             + 0.08 * pancreatitis + 0.05 * is_[G_NEURO], 0.27)
+    glu = np.where(dka, ln(np.log(520), 0.35), glu)
+    glu = np.clip(glu, 45, 1600)
 
-    bun = np.exp(np.log(15.5) + 0.80 * np.log(cr / 0.9) + 0.008 * (age - 60)
-                 + f(gibleed=0.40, dka=0.15, sepsis=0.10) + 0.15 * chf + 0.10 * pos(sev)
-                 - 0.15 * (cirr & ~is_["gibleed"]) + N(0.33))
-    bun = np.where(esrd, np.exp(np.log(48) + N(0.4)), bun)
-    L["bun_max"] = np.clip(bun, 2, 250)
+    # albumin drives total calcium and the anion gap
+    alb = rng.normal(3.35 - 0.24 * sev - 0.55 * cirrhosis - 0.30 * inflam - 0.25 * is_[G_SURG]
+                     - 0.15 * is_[G_CSURG] - 0.10 * age_z - 0.25 * heme_malig - 0.15 * pancreatitis
+                     + 0.35 * is_[G_NEURO] + 0.30 * is_[G_METAB] + 0.20 * is_[G_CARD]
+                     + 0.25 * is_[G_TRAUMA] - 0.25 * bleed, 0.48)
+    alb = np.clip(alb, 1.0, 5.3)
 
-    glu = np.exp(np.log(132) + 0.26 * diab + 0.07 * sev + f(csurg=0.16, sepsis=0.05,
-                 neuro=0.05, panc=0.15, trauma=0.05) + N(0.27))
-    glu = np.where(is_["dka"], np.exp(np.log(540) + N(0.35)), glu)
-    L["glucose_max"] = np.clip(glu, 45, 1600)
+    # perfusion / acid-base
+    lact = ln(np.log(1.55) + 0.62 * shock + 0.20 * sev + 0.45 * shock_liver + 0.22 * cirrhosis
+              + 0.28 * is_[G_CSURG] + 0.15 * is_[G_TRAUMA] + 0.25 * dka + 0.20 * toxic
+              + 0.15 * bleed, 0.42)
+    lact = np.clip(lact, 0.4, 28)
+    ketones = np.where(dka, ln(np.log(11), 0.45), 0.0) + np.where(toxic, ln(np.log(1.5), 0.9), 0.0)
+    uremic = 2.2 * aki * np.clip(np.log(creat / 1.5), 0, 2.5) + 2.5 * esrd
+    ag = rng.normal(12.3 + 0.85 * (lact - 1.5) + ketones + uremic + 1.6 * (alb - 3.3)
+                    + 0.3 * sev, 2.1)
+    ag = np.clip(ag, 3, 48)
+    bicarb = rng.normal(24.2 - 0.80 * (lact - 1.5) - 0.92 * ketones - 0.9 * uremic - 0.6 * sev
+                        + 5.5 * copd_co2 + 1.2 * chf - 1.2 * is_[G_CSURG] * 0.5
+                        - 1.0 * (inflam & ~copd_co2), 3.0)
+    bicarb = np.clip(bicarb, 3, 48)
 
-    lact = np.exp(np.log(1.45) + 0.42 * hyp + 0.08 * pos(hyp) ** 2 + 0.25 * cirr
-                  + 0.25 * is_["dka"] + 0.3 * (is_["neuro"] & (U() < 0.12)) + N(0.33))
-    L["lactate_max"] = np.clip(lact, 0.3, 28)
-    lact = L["lactate_max"]
+    ca = rng.normal(8.45 + 0.72 * (alb - 3.35) - 0.12 * sev - 0.75 * pancreatitis - 0.30 * aki
+                    - 0.25 * bleed - 0.20 * inflam - 0.15 * is_[G_CSURG] - 0.45 * rhabdo
+                    + 0.25 * esrd, 0.52)
+    hyperca = bern(rng, np.where(heme_malig, 0.08, 0.006))
+    ca = np.clip(np.where(hyperca, ca + ln(np.log(2.5), 0.4), ca), 4.0, 16)
 
-    copd = (is_["resp"] & (U() < 0.35)) | (U() < 0.04)
-    bic = (24.5 - 1.3 * (np.minimum(lact, 15) - 1.5) - 1.6 * pos(aki) - 0.8 * np.log(cr / 0.9)
-           + 4.5 * copd + 1.0 * chf - 1.0 * is_["csurg"] + N(2.6))
-    bic = np.where(is_["dka"], 10.5 + 0.0 * bic + N(4.5), bic)
-    L["bicarbonate_min"] = np.clip(bic, 3, 48)
+    na = rng.normal(138.2 - 4.0 * cirrhosis - 1.8 * chf - 0.4 * sev - 2.0 * dka
+                    - 0.9 * (glu > 300) - 1.2 * is_[G_RESP] * 0.5 - 0.6 * age_z
+                    + 1.0 * is_[G_CSURG] + 0.5 * is_[G_TRAUMA], 3.9)
+    na = np.where(bern(rng, sig(-3.9 + 0.6 * sev + 0.8 * is_[G_NEURO] + 0.4 * age_z)),
+                  na + ln(np.log(8), 0.4), na)                          # dehydration / DI
+    na = np.where(bern(rng, sig(-4.2 + 0.5 * age_z + 0.8 * is_[G_NEURO])),
+                  na - ln(np.log(12), 0.35), na)                        # SIADH / thiazide
+    na = np.clip(na, 102, 172)
 
-    ag = (12.6 + 0.85 * (np.minimum(lact, 18) - 1.5) + 2.0 * np.log(cr / 0.9)
-          + 1.0 * (alb - 3.3) + 0.3 * pos(sev) + N(2.3))
-    ag = np.where(is_["dka"], 26 + N(5.0), ag)
-    tox = is_["overdose"] & (U() < 0.12)
-    ag = np.where(tox, ag + 8 + np.abs(N(4.0)), ag)
-    L["aniongap_max"] = np.clip(ag, 3, 50)
+    k = 4.25 + 0.42 * aki + 0.75 * esrd + 0.20 * (ckd & ~esrd) + 0.70 * dka + 0.10 * sev \
+        + 0.50 * rhabdo + 0.35 * is_[G_CSURG] + 0.04 * (24 - bicarb) + 0.10 * shock \
+        - 0.15 * is_[G_NEURO] + rng.normal(0, 0.42, n) + rng.exponential(0.14, n)
+    k = np.clip(k, 2.4, 9.5)
 
-    na = (138.6 - 2.6 * cirr - 1.2 * chf - 0.012 * (age - 60) - 0.6 * pos(sev)
-          + f(neuro=1.2, dka=-4.5, csurg=-1.0, gibleed=0.5) + N(3.6))
-    hypo = U() < 0.035                     # SIADH / thiazide / polydipsia tail
-    na = np.where(hypo, na - 8 - np.abs(N(5.0)), na)
-    hyper = U() < sig(-4.2 + 0.03 * (age - 70) + 0.5 * is_["neuro"] + 0.5 * is_["sepsis"])
-    na = np.where(hyper, na + 9 + np.abs(N(5.0)), na)
-    L["sodium_min"] = np.clip(na, 100, 178)
+    # liver / tissue injury (shared hepatocellular factor for AST and ALT)
+    hep = rng.normal(0, 1, n)
+    sl_mag = np.where(shock_liver, ln(np.log(18), 1.0), 1.0)
+    ast = ln(np.log(30) + 0.42 * hep + 0.75 * cirrhosis + 0.14 * sev + 0.40 * is_[G_CSURG]
+             + 0.55 * is_[G_TRAUMA] + 0.85 * mi + 1.7 * rhabdo + 0.35 * toxic + 0.20 * inflam
+             + 0.35 * pancreatitis + 0.20 * shock, 0.36) * sl_mag
+    alt = ln(np.log(24) + 0.50 * hep + 0.35 * cirrhosis + 0.10 * sev + 0.10 * is_[G_CSURG]
+             + 0.40 * is_[G_TRAUMA] + 0.25 * mi + 0.8 * rhabdo + 0.20 * toxic + 0.12 * inflam
+             + 0.40 * pancreatitis + 0.12 * shock - 0.12 * age_z, 0.38) * sl_mag ** 0.85
+    ast = np.clip(ast, 5, 25000)
+    alt = np.clip(alt, 3, 18000)
+    bili = ln(np.log(0.55) + 1.35 * cirrhosis + 0.30 * inflam + 0.14 * sev + 0.55 * shock_liver
+              + 0.45 * pancreatitis + 0.25 * is_[G_CSURG] + 0.20 * chf + 0.6 * dic
+              + 0.15 * hep + 0.20 * bleed * is_[G_TRAUMA], 0.52)
+    bili = np.clip(bili, 0.1, 55)
+    ldh = ln(np.log(225) + 0.38 * np.log(ast / 30.0) + 0.14 * sev + 0.22 * is_[G_RESP] + 0.15 * inflam
+             + 0.75 * heme_malig + 0.6 * dic + 0.25 * mi + 0.20 * is_[G_CSURG] + 0.30 * pancreatitis
+             + 0.15 * shock, 0.33)
+    ldh = np.clip(ldh, 70, 30000)
+    inr = 0.9 + ln(np.log(0.24) + 0.95 * cirrhosis + 0.16 * sev + 0.9 * shock_liver + 0.30 * is_[G_CSURG]
+                   + 0.25 * bleed + 0.9 * dic + 0.20 * inflam + 0.15 * shock + 0.5 * (2.8 - np.minimum(alb, 2.8)),
+                   0.45)
+    inr = np.where(warfarin, inr + ln(np.log(1.4), 0.55), inr)
+    inr = np.clip(inr, 0.8, 18)
+    lip = ln(np.log(30) + 0.35 * aki + 0.45 * esrd + 0.25 * dka + 0.15 * sev + 0.15 * cirrhosis, 0.65)
+    lip = np.where(pancreatitis, ln(np.log(650), 0.95), lip)
+    lip = np.clip(lip, 3, 12000)
 
-    k = np.exp(np.log(4.25) + 0.085 * np.log(cr / 0.9) + 0.006 * (24 - L["bicarbonate_min"])
-               + f(dka=0.17, csurg=0.07, trauma=0.02) + 0.03 * esrd + N(0.125))
-    L["potassium_max"] = np.clip(k, 2.3, 10)
+    # ---------------------------------------------------------- 3. outcome
+    # Long stay needs (a) something keeping the patient in the unit (ventilator,
+    # ongoing organ support) and (b) survival past the first week: the most
+    # extreme severity shortens the stay through early death / comfort care.
+    excess = np.clip(sev - 1.6, 0, None)
+    logit = (-2.87 + np.take(G_LOS, g) + 1.45 * vent + 0.42 * sev - 0.45 * excess ** 2
+             + 0.38 * aki + 0.25 * shock + 0.40 * inflam + 0.65 * pancreatitis
+             + 0.30 * (vent & inflam) + 0.25 * bleed * is_[G_TRAUMA]
+             - 0.50 * dka - 0.35 * toxic + 0.20 * esrd * 0.5 + 0.15 * cirrhosis
+             - 0.20 * shock_liver
+             - 0.06 * age_z - 0.25 * np.clip(age_z - 1.4, 0, None)
+             + 0.05 * male
+             # lab residuals carrying information beyond the latents
+             + 0.22 * (3.3 - alb) + 0.12 * np.log(np.clip(wbc, 1, None) / 10.0)
+             - 0.10 * np.log(plt_ / 200.0) + 0.012 * (na - 138) * (na > 145)
+             + rng.normal(0, 0.55, n))                     # unexplained heterogeneity
+    y = bern(rng, sig(logit)).astype(int)
 
-    ca = (8.55 + 0.75 * (alb - 3.4) - 0.18 * pos(infl) - 0.30 * pos(bleed) * (
-            is_["csurg"] | is_["trauma"] | is_["gibleed"] | is_["othsurg"])
-          - 0.6 * is_["panc"] - 0.3 * esrd - 0.15 * pos(hyp) + N(0.55))
-    hyperca = malig & (U() < 0.04)
-    ca = np.where(hyperca, 12.5 + np.abs(N(1.3)), ca)
-    L["calcium_min"] = np.clip(ca, 4.0, 17)
+    # ---------------------------------------------- 4. test-ordering model
+    u = rng_o.normal(0, 1, n)                 # clinician / unit propensity to order
+    sv = np.clip(sev, -2.5, 3.0)
 
-    shockliver = (hyp > 1.6) & (U() < 0.30)
-    apap = is_["overdose"] & (U() < 0.14)
-    alcohol = (is_["liver"] & (U() < 0.55)) | (is_["panc"] & (U() < 0.4))
-    mi = is_["cardiac"] & (U() < 0.40)
-    last = (np.log(30) + 0.28 * pos(hyp) + 0.55 * cirr + 0.45 * is_["liver"] + 0.5 * alcohol
-            + 0.9 * mi + f(trauma=0.75, csurg=0.35, panc=0.5, sepsis=0.2, overdose=0.2)
-            + 0.08 * male + N(0.55))
-    last = last + shockliver * (2.8 + np.abs(N(1.0))) + apap * (3.5 + np.abs(N(1.4)))
-    ast = np.exp(last)
-    lalt = (np.log(25) + 0.72 * (last - np.log(30)) - 0.45 * alcohol - 0.55 * mi
-            - 0.20 * cirr - 0.006 * (age - 60) + 0.25 * is_["panc"] + N(0.42))
-    L["ast_max"] = np.clip(ast, 5, 25000)
-    L["alt_max"] = np.clip(np.exp(lalt), 3, 18000)
+    def ordered(p):
+        return rng_o.random(n) < p
 
-    bili = np.exp(np.log(0.55) + 1.15 * cirr + 0.75 * is_["liver"] + 0.22 * pos(hyp)
-                  + f(sepsis=0.30, panc=0.55, csurg=0.15, gibleed=0.1) + 0.2 * chf
-                  + 0.25 * shockliver + 0.6 * apap + N(0.52))
-    obstr = (is_["panc"] | is_["sepsis"] | is_["othsurg"]) & (U() < 0.07)
-    bili = np.where(obstr, bili * np.exp(1.3 + np.abs(N(0.5))), bili)
-    L["bilirubin_max"] = np.clip(bili, 0.1, 55)
+    m = {}
+    cbc = ordered(np.full(n, 0.988))
+    for c in ("wbc_max", "hematocrit_min", "platelets_min"):
+        m[c] = cbc & ordered(np.full(n, 0.997))
+    m["hematocrit_min"] |= ordered(np.full(n, 0.5)) & ~cbc      # spun Hct / blood gas Hct alone
+    bmp = ordered(np.full(n, 0.990))
+    for c in ("bun_max", "creatinine_max", "glucose_max", "sodium_min", "potassium_max",
+              "bicarbonate_min"):
+        m[c] = bmp & ordered(np.full(n, 0.997))
+    m["aniongap_max"] = m["sodium_min"] & m["bicarbonate_min"] & ordered(np.full(n, 0.995))
+    # Ca/Mg/Phos add-on: near-routine in ICU, less so in the well; cardiac surgery follows ionized Ca
+    m["calcium_min"] = bmp & ordered(sig(2.0 + 0.45 * sv + 0.4 * u - 0.7 * is_[G_CSURG]
+                                         + 0.5 * aki + 0.8 * pancreatitis - 0.3 * is_[G_CARD]))
+    # lactate: on suspicion of hypoperfusion; protocolised in sepsis and after cardiac surgery
+    m["lactate_max"] = ordered(sig(-0.75 + 0.75 * sv + 1.3 * shock + 1.1 * is_[G_SEPSIS]
+                                   + 1.5 * is_[G_CSURG] + 0.7 * vent + 0.6 * is_[G_TRAUMA]
+                                   + 0.5 * is_[G_SURG] + 0.4 * is_[G_GI] + 0.9 * dka
+                                   - 0.5 * is_[G_NEURO] - 0.4 * is_[G_CARD] + 0.5 * u))
+    # hepatic panel: AST/ALT/bilirubin drawn together
+    lft = ordered(sig(-0.75 + 0.40 * sv + 2.3 * is_[G_GI] + 0.9 * is_[G_SEPSIS] + 0.9 * is_[G_METAB]
+                      + 0.3 * is_[G_RESP] + 0.3 * is_[G_SURG] + 0.2 * is_[G_CARD]
+                      - 0.9 * is_[G_CSURG] - 0.6 * is_[G_NEURO] - 0.2 * is_[G_TRAUMA]
+                      + 1.2 * cirrhosis + 0.6 * shock + 1.5 * pancreatitis + 0.7 * u))
+    m["ast_max"] = lft & ordered(np.full(n, 0.995))
+    m["alt_max"] = lft & ordered(np.full(n, 0.995))
+    m["bilirubin_max"] = lft & ordered(np.full(n, 0.985))
+    m["albumin_min"] = np.where(lft, ordered(sig(0.7 + 0.3 * sv + 0.5 * u + 0.6 * cirrhosis)),
+                                ordered(sig(-3.0 + 0.3 * sv + 0.4 * u)))
+    m["ldh_max"] = ordered(sig(-3.1 + 0.30 * sv + 1.3 * lft + 0.5 * is_[G_RESP] + 2.2 * heme_malig
+                               + 0.5 * mi + 0.6 * pancreatitis + 0.5 * dic + 0.7 * u))
+    # coagulation: routine pre/post procedure, bleeding, anticoagulation, liver disease
+    m["inr_max"] = ordered(sig(1.05 + 0.40 * sv + 1.8 * is_[G_CSURG] + 1.0 * is_[G_GI]
+                               + 0.8 * is_[G_SURG] + 0.8 * is_[G_TRAUMA] + 0.5 * is_[G_NEURO]
+                               + 0.3 * is_[G_CARD] - 0.6 * is_[G_METAB] + 2.0 * warfarin
+                               + 1.0 * bleed + 1.0 * cirrhosis + 0.5 * shock + 0.4 * u))
+    # lipase: only on abdominal suspicion, usually alongside the hepatic panel
+    m["lipase_max"] = ordered(sig(-3.9 + 1.6 * lft + 1.0 * is_[G_GI] + 3.5 * pancreatitis
+                                  + 0.6 * dka + 0.5 * toxic + 0.3 * is_[G_SEPSIS]
+                                  + 0.15 * sv + 0.6 * u))
 
-    ldh = np.exp(np.log(225) + 0.38 * (last - np.log(30)) + 0.18 * pos(hyp) + 0.35 * malig
-                 + f(resp=0.2, sepsis=0.15, panc=0.3, trauma=0.2, cardiac=0.1) + N(0.33))
-    lymph = malig & (U() < 0.08)
-    ldh = np.where(lymph, ldh * np.exp(0.9 + np.abs(N(0.5))), ldh)
-    L["ldh_max"] = np.clip(ldh, 70, 30000)
-
-    inr = np.exp(np.log(1.12) + 0.33 * cirr + 0.15 * is_["liver"] + 0.07 * pos(hyp)
-                 + 0.06 * pos(bleed) + 0.05 * pos(sev) + 0.06 * is_["csurg"]
-                 + 0.35 * shockliver + 0.6 * apap - 0.08 * (alb - 3.3) + N(0.10))
-    inr = np.where(warf, inr * np.exp(np.log(2.1) + N(0.38)), inr)
-    L["inr_max"] = np.clip(inr, 0.8, 16)
-
-    lip = np.exp(np.log(34) + 0.25 * np.log(cr / 0.9) + 0.15 * is_["dka"]
-                 + 0.15 * pos(hyp) + N(0.62))
-    lip = np.where(is_["panc"], np.exp(np.log(950) + N(1.0)), lip)
-    L["lipase_max"] = np.clip(lip, 4, 20000)
-
-    # ---------------- 3. outcome: ICU LOS > 7 days ----------------
-    noncs = ~is_["csurg"]
-    # early death / early comfort care truncates the stay (competing event)
-    early_exit = U() < sig(-4.3 + 1.25 * sev + 0.45 * pos(hyp) + 0.025 * (age - 65)
-                           + 0.5 * malig + 0.4 * cirr + 0.5 * is_["neuro"] * (sev > 1))
-    lp = (B0 + arr(7)
-          + 1.55 * (vent & noncs) + 0.25 * (vent & ~noncs)
-          + 0.70 * sev + 0.30 * pos(aki) + 0.28 * pos(infl) + 0.15 * pos(hyp)
-          - 0.40 * (alb - 3.3)
-          + 0.22 * np.log(L["bun_max"] / 18.0)
-          - 0.18 * np.log(L["platelets_min"] / 200.0)
-          + 0.035 * np.abs(L["sodium_min"] - 139.0)
-          + 0.15 * np.log(L["wbc_max"] / 9.5) * (L["wbc_max"] > 9.5)
-          + 0.12 * male + 0.20 * chf + 0.15 * (ckd & ~esrd)
-          + 0.004 * (age - 63) - 0.030 * pos(age - 78)
-          + N(0.6))                                   # unmeasured frailty/complications
-    y = (U() < sig(lp)) & ~(early_exit & (U() < 0.88))
-
-    # ---------------- 4. test ordering (separate random stream) ----------------
-    V = lambda: rord.random(n)
-    acu = sev + 0.5 * vent                # how sick the patient looks to the team
-    M = {}
-    cbc = V() < 0.987
-    M["wbc_max"] = cbc & (V() > 0.002)
-    M["platelets_min"] = cbc & (V() > 0.003)
-    M["hematocrit_min"] = cbc | (V() < sig(-0.8 + 0.5 * acu + 0.8 * vent))  # blood-gas / spun Hct
-    chem = V() < sig(4.4 + 0.3 * acu)
-    gas_lytes = ~chem & (V() < sig(-1.0 + 0.5 * acu + 1.0 * vent))
-    for c in ("bun_max", "creatinine_max", "bicarbonate_min", "aniongap_max"):
-        M[c] = chem
-    M["aniongap_max"] = chem & (V() > 0.003)
-    M["creatinine_max"] = chem | (~chem & (V() < 0.15))
-    M["bun_max"] = chem & (V() > 0.002)
-    for c in ("sodium_min", "potassium_max", "glucose_max"):
-        M[c] = chem | gas_lytes
-    M["glucose_max"] = M["glucose_max"] & (V() > 0.004)
-    # extended chemistry (Ca/Mg/Phos) rides on the basic panel
-    M["calcium_min"] = chem & (V() < sig(2.3 + 0.45 * acu + f(csurg=-1.3, dka=0.8, panc=1.0,
-                                                               sepsis=0.4, cardiac=-0.3, neuro=-0.2)
-                                         + 0.6 * esrd + 0.4 * malig))
-    M["inr_max"] = V() < sig(1.0 + 0.40 * acu + 2.2 * warf + 1.2 * cirr
-                             + f(csurg=2.3, gibleed=1.6, liver=1.8, trauma=1.6, othsurg=1.1,
-                                 neuro=1.0, cardiac=0.9, sepsis=0.6, panc=0.5, dka=-0.9,
-                                 overdose=-0.2, resp=0.0, othmed=-0.1))
-    M["lactate_max"] = V() < sig(-1.05 + 0.60 * sev + 1.0 * vent + 0.50 * pos(hyp)
-                                 + f(sepsis=1.3, csurg=1.3, trauma=1.0, liver=0.7, panc=0.7,
-                                     dka=0.7, gibleed=0.3, othsurg=0.5, resp=0.2,
-                                     neuro=-0.6, cardiac=-0.3, overdose=0.3))
-    # hepatic panel ordered on suspicion: AST/ALT/bili go together
-    lft = V() < sig(-0.95 + 0.45 * sev + 0.35 * pos(hyp) + 1.5 * cirr + 0.4 * malig
-                    + f(liver=2.5, panc=3.2, sepsis=1.0, overdose=1.7, gibleed=0.9,
-                        resp=0.25, othmed=0.35, dka=0.4, cardiac=0.1, trauma=0.1,
-                        neuro=-0.4, csurg=-1.1, othsurg=0.1)
-                    + 1.5 * shockliver + 2.0 * apap)
-    M["ast_max"] = lft
-    M["alt_max"] = lft & (V() > 0.004)
-    M["bilirubin_max"] = lft & (V() > 0.015)
-    M["albumin_min"] = np.where(lft, V() < sig(0.75 + 0.25 * sev + 0.6 * cirr + 0.3 * malig),
-                                V() < sig(-2.9 + 0.3 * sev + 0.5 * esrd + 0.4 * malig))
-    M["ldh_max"] = V() < sig(-3.1 + 0.30 * sev + 1.2 * lft + 1.2 * malig
-                             + f(resp=0.7, liver=0.3, sepsis=0.3, cardiac=0.3, panc=0.8,
-                                 csurg=-1.0, trauma=-0.5, neuro=-0.4)
-                             + 0.8 * (L["platelets_min"] < 60))    # hemolysis / TMA work-up
-    M["lipase_max"] = V() < sig(-3.5 + 1.5 * lft + 0.15 * sev
-                                + f(panc=6.0, gibleed=0.7, liver=0.6, dka=1.5, sepsis=0.5,
-                                    overdose=0.3, othsurg=0.4, trauma=0.3, csurg=-1.2,
-                                    neuro=-0.6, cardiac=-0.2))
-
-    out = {"age": np.rint(age), "male": male, "outcome": y.astype(int)}
-    for c in COLS[2:-1]:
-        out[c] = np.where(M[c], np.round(L[c], DEC[c]), np.nan)
-    return out
+    vals = {"wbc_max": wbc, "hematocrit_min": hct, "platelets_min": plt_, "bun_max": bun,
+            "creatinine_max": creat, "glucose_max": glu, "calcium_min": ca, "sodium_min": na,
+            "potassium_max": k, "bicarbonate_min": bicarb, "aniongap_max": ag,
+            "lactate_max": lact, "ast_max": ast, "alt_max": alt, "bilirubin_max": bili,
+            "albumin_min": alb, "ldh_max": ldh, "inr_max": inr, "lipase_max": lip}
+    return age.astype(int), male, vals, m, y
 
 
-def fmt(v, d):
-    if v != v:
-        return ""
-    return str(int(round(v))) if d == 0 else f"{v:.{d}f}"
-
-
-def main():
-    n = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
-    path = sys.argv[2] if len(sys.argv) > 2 else "saida.csv"
-    out = simulate(n)
-    cols = [np.asarray(out[c], dtype=float) for c in COLS]
-    decs = [DEC[c] for c in COLS]
-    with open(path, "w", newline="\n", encoding="utf-8") as fh:
-        fh.write(",".join(COLS) + "\n")
+def write_csv(path, n):
+    age, male, vals, m, y = simulate(n)
+    labs = COLS[2:-1]
+    cols = []
+    for c in labs:
+        d = DECIMALS[c]
+        v = np.round(vals[c], d)
+        s = np.array([("%.*f" % (d, x)) for x in v], dtype=object)
+        s[~np.asarray(m[c], dtype=bool)] = ""
+        cols.append(s)
+    with open(path, "w", newline="\n", encoding="utf-8") as f:
+        f.write(",".join(COLS) + "\n")
         for i in range(n):
-            fh.write(",".join(fmt(col[i], d) for col, d in zip(cols, decs)) + "\n")
+            f.write("%d,%d,%s,%d\n" % (age[i], male[i], ",".join(col[i] for col in cols), y[i]))
 
 
 if __name__ == "__main__":
-    main()
+    n_rows = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
+    out = sys.argv[2] if len(sys.argv) > 2 else "saida.csv"
+    write_csv(out, n_rows)

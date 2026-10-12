@@ -2,14 +2,14 @@
 
 ## Population
 
-Adult patients (18 years or older) admitted to an intensive care unit of a large tertiary academic hospital in the United States, whose principal hospital discharge diagnosis is sepsis (including severe sepsis and septic shock). One row per patient (the first ICU stay of that admission).
+Adult patients (18 years or older) admitted to an intensive care unit of a large tertiary academic hospital in the United States, whose principal hospital discharge diagnosis is sepsis (including severe sepsis and septic shock). Only patients who were still in the ICU 30 hours after ICU admission are included: anyone who died or left the ICU before that is excluded. One row per patient (the first such ICU stay).
 
 ## Time window
 
-All laboratory variables summarise the window from 6 hours before to 24 hours after ICU
-admission. Each variable is the single most abnormal value in that window, in the direction
-stated below (max or min). A laboratory test that was not measured in that window is an
-empty cell.
+All laboratory variables summarise the first 24 hours after ICU admission. Each variable is
+the single most abnormal value in that window, in the direction stated below (max or min).
+A laboratory test that was not measured in that window is an empty cell. The outcome is
+predicted at the end of that window, 24 hours after ICU admission.
 
 ## Columns (CSV, this exact order and these exact names)
 

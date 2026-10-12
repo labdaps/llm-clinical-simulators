@@ -14,7 +14,7 @@
   "aniongap_max": 1,
   "lactate_max": 1,
   "ast_max": 1,
-  "alt_max": 0,
+  "alt_max": 1,
   "bilirubin_max": 1,
   "albumin_min": -1,
   "ldh_max": 1,

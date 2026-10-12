@@ -4,8 +4,9 @@ Dados sintéticos gerados só com o conhecimento clínico de uma LLM treinam um 
 E pré-treinar no sintético para depois transferir a poucos pacientes reais ganha de treinar
 só nos reais?
 
-**Status (11/10/2026):** piloto exploratório. Uma tarefa de desenvolvimento (pancreatite) e
-um painel de 12 tarefas no MIMIC-IV 3.1, com uma geração por tarefa. Nada pré-registrado.
+**Status (11/10/2026):** piloto exploratório, segunda rodada. Painel de 13 tarefas no
+MIMIC-IV 3.1 com as regras de coorte do benchmark de UTI, uma geração por tarefa. Nada
+pré-registrado.
 
 **Próximo passo bloqueante:** decidir se vira paper e, em caso positivo, escrever o protocolo
 antes de rodar qualquer coisa nova (tarefas, linha de base por tamanho de amostra, número de
@@ -19,6 +20,19 @@ latentes clínicos, exames correlacionados, o desfecho e o padrão de solicitaç
 simulador sorteia 20 mil pacientes. Um XGBoost treinado nesses pacientes é testado em
 pacientes reais do MIMIC-IV, sozinho ou depois de continuar o treino em *n* pacientes reais.
 
+## Regras de coorte
+
+As da tarefa de mortalidade do benchmark de UTI (Rockenschaub et al., 2023; YAIB, van de
+Water et al., 2024): predição 24 horas após a entrada na UTI, usando só as primeiras 24
+horas, e só pacientes que ainda estavam na UTI às 30 horas.
+
+A primeira versão deste repositório (tag `v1-janela-com-obitos-precoces`) não excluía quem
+morria ou saía da UTI dentro da janela das variáveis, o que inflava o AUROC de todos os
+braços em até 0,06. Os resultados abaixo já são os corrigidos.
+
+**Não é uma réplica do YAIB:** usamos 21 variáveis (idade, sexo e 19 exames) em vez de cerca
+de 50, extração própria em vez do pacote `ricu`, e uma estadia por paciente.
+
 ## Resultado principal
 
 AUROC em pacientes reais (validação cruzada 5×5). "Só real" é o melhor entre XGBoost e
@@ -26,46 +40,51 @@ regressão logística regularizada treinados nos mesmos pacientes.
 
 | Tarefa | Pacientes (eventos) | Escore de sinais | Só sintético | Só real, n=50 | Transfer., n=50 | Só real, todos | Transfer., todos | Real alcança o sintético com |
 |---|---|---|---|---|---|---|---|---|
-| Sepse | 4.473 (1.169) | 0,73 | 0,74 | 0,70 | 0,73 | 0,79 | 0,78 | 200 |
-| Infarto agudo do miocárdio | 3.882 (380) | 0,85 | 0,88 | 0,81 | 0,87 | 0,90 | 0,90 | 1.600 |
-| Insuficiência cardíaca | 1.399 (142) | 0,72 | 0,78 | 0,66 | 0,76 | 0,79 | 0,80 | 800 |
-| Pneumonia | 1.139 (148) | 0,66 | 0,70 | 0,59 | 0,68 | 0,71 | 0,74 | 800 |
-| Hemorragia digestiva | 908 (83) | 0,81 | 0,84 | 0,75 | 0,82 | 0,83 | 0,84 | não alcança |
-| Embolia pulmonar | 756 (80) | 0,87 | 0,88 | 0,83 | 0,87 | 0,85 | 0,87 | não alcança |
-| Cirrose | 720 (143) | 0,70 | 0,75 | 0,76 | 0,78 | 0,84 | 0,85 | 50 |
-| AVC isquêmico | 2.507 (351) | 0,77 | 0,81 | 0,71 | 0,78 | 0,80 | 0,81 | não alcança |
-| Hemorragia intracerebral | 1.824 (469) | 0,76 | 0,81 | 0,71 | 0,78 | 0,83 | 0,83 | 800 |
-| Trauma cranioencefálico | 2.297 (315) | 0,76 | 0,79 | 0,70 | 0,78 | 0,80 | 0,82 | 1.600 |
-| *Controle: readmissão em 30 dias* | 5.000 (855) | 0,56 | 0,57 | 0,52 | 0,55 | 0,57 | 0,57 | todos |
-| *Controle: UTI > 7 dias* | 5.000 (566) | 0,59 | 0,65 | 0,56 | 0,63 | 0,67 | 0,67 | todos |
-| Pancreatite aguda (desenvolvimento) | 1.280 (199) | 0,76 | 0,80 | 0,72 | 0,79 | 0,81 | 0,82 | 800 |
+| **UTI geral, óbito na UTI (tarefa do benchmark)** | 48.145 (3.701) | 0,74 | 0,76 | 0,67 | 0,75 | 0,82 | 0,79 | 1.600 |
+| Sepse | 3.576 (929) | 0,68 | 0,69 | 0,64 | 0,67 | 0,74 | 0,73 | 400 |
+| Infarto agudo do miocárdio | 2.871 (273) | 0,82 | 0,85 | 0,78 | 0,84 | 0,86 | 0,87 | 1.600 |
+| Insuficiência cardíaca | 1.059 (116) | 0,70 | 0,73 | 0,62 | 0,70 | 0,74 | 0,75 | 800 |
+| Pneumonia | 813 (112) | 0,66 | 0,71 | 0,60 | 0,67 | 0,71 | 0,69 | todos |
+| Hemorragia digestiva | 512 (51) | 0,77 | 0,82 | 0,73 | 0,80 | 0,78 | 0,81 | não alcança |
+| Embolia pulmonar | 473 (59) | 0,86 | 0,85 | 0,80 | 0,83 | 0,83 | 0,85 | não alcança |
+| Cirrose | 570 (114) | 0,64 | 0,73 | 0,71 | 0,78 | 0,80 | 0,83 | 100 |
+| AVC isquêmico | 2.033 (290) | 0,76 | 0,79 | 0,71 | 0,76 | 0,79 | 0,80 | não alcança |
+| Hemorragia intracerebral | 1.441 (303) | 0,75 | 0,78 | 0,70 | 0,75 | 0,78 | 0,79 | todos |
+| Trauma cranioencefálico | 1.604 (219) | 0,76 | 0,77 | 0,71 | 0,77 | 0,79 | 0,80 | todos |
+| *Controle: readmissão em 30 dias* | 5.000 (910) | 0,58 | 0,58 | 0,53 | 0,55 | 0,58 | 0,57 | todos |
+| *Controle: UTI > 7 dias* | 5.000 (816) | 0,57 | 0,61 | 0,56 | 0,60 | 0,69 | 0,67 | 400 |
 
 ![AUROC por número de pacientes reais no treino](resultados/painel_curvas.png)
 
-- **O sintético sozinho vale centenas de pacientes reais:** supera o melhor modelo só-real de
-  50 pacientes em nove das dez tarefas de óbito e o de 200 em oito.
+- **O sintético sozinho vale centenas de pacientes reais.** Nas dez coortes por doença,
+  supera o melhor modelo só-real de 50 pacientes em todas e o de 200 em nove. Na UTI geral,
+  o real precisa de cerca de 1.600 pacientes para alcançá-lo.
 - **A transferência ajuda com pouco dado:** de +0,03 a +0,09 de AUROC com 50 pacientes reais.
-  Com a coorte inteira, o ganho fica entre −0,01 e +0,03, dentro do ruído entre folds.
+- **Com muito dado, não ajuda e pode atrapalhar.** Nas coortes por doença o ganho final fica
+  entre −0,02 e +0,04, dentro do ruído. Na UTI geral, com 38 mil pacientes no treino, a
+  transferência perde: 0,79 contra 0,82.
 - **O escore de sinais explica a maior parte:** somar as variáveis com o sinal de livro-texto
-  já chega perto; o simulador acrescenta só de 0,01 a 0,05.
+  já chega perto; o simulador acrescenta em geral de 0,01 a 0,05, e em embolia pulmonar nada.
 - **Calibração é o ponto fraco do sintético puro;** recalibrar com 50 pacientes reais
   resolve.
 - **A readmissão fica perto do acaso** com ou sem sintético: o método não fabrica sinal.
 
-Detalhes, AUPRC, calibração e limitações estão nos notebooks.
+Detalhes, AUPRC, calibração, a comparação com a primeira versão e as limitações estão no
+notebook 03.
 
 ## Conteúdo
 
 | Caminho | O que é |
 |---|---|
 | `notebooks/01_extracao_coortes.ipynb` | Monta as coortes reais a partir do MIMIC-IV. **Exige acesso ao MIMIC** |
-| `notebooks/02_piloto_pancreatite.ipynb` | Tarefa de desenvolvimento: fidelidade do sintético, dado faltante, curvas. **Exige as coortes reais** |
-| `notebooks/03_painel_12_tarefas.ipynb` | O painel. **Roda sem o MIMIC**, a partir dos resultados agregados |
+| `notebooks/02_piloto_pancreatite.ipynb` | Tarefa de desenvolvimento, com a regra de coorte antiga e a falha declarada. **Exige as coortes reais** |
+| `notebooks/03_painel.ipynb` | O painel de 13 tarefas. **Roda sem o MIMIC**, a partir dos resultados agregados |
 | `src/sintllm.py` | Extração, métricas e avaliação usadas pelos notebooks |
 | `geracao/00_prompt_gerador.md` | Prompt de geração, congelado antes do painel |
 | `geracao/painel/<tarefa>/` | O que cada instância da LLM recebeu (`dicionario.md`) e entregou (`simulador.py`, `sint.csv`, `sinais.json`) |
 | `geracao/pancreatite/` | Idem para o piloto, com as três versões do sintético |
-| `resultados/` | Métricas por braço e tamanho de amostra (só agregados) e a figura |
+| `resultados/painel/` | Métricas por braço e tamanho de amostra (só agregados) |
+| `resultados/v1_janela_com_obitos_precoces/` | Resultados da primeira versão, guardados para a comparação |
 
 Os notebooks já estão executados; dá para ler tudo no próprio GitHub sem rodar nada.
 
@@ -87,7 +106,7 @@ O notebook 03 roda direto. Para os notebooks 01 e 02 é preciso ter o MIMIC-IV 3
 Para recalcular as tarefas em paralelo, fora do notebook:
 
 ```bash
-python src/sintllm.py avalia 01_sepse
+python src/sintllm.py avalia 13_uti_geral
 ```
 
 O código não usa scikit-learn: as métricas são implementadas em numpy e o modelo usa a API
@@ -100,18 +119,23 @@ nativa do XGBoost.
   os registros, inclusive tabelas derivadas. O `.gitignore` bloqueia esses arquivos como
   segunda barreira.
 - **Registros do MIMIC não devem ser enviados a serviços de LLM.** A LLM geradora nunca
-  recebeu dado real, e os notebooks exibem só contagens e métricas.
+  recebeu dado real (as transcrições das instâncias foram auditadas), e os notebooks exibem
+  só contagens e métricas.
 - Os arquivos em `geracao/` são inteiramente sintéticos e podem ser compartilhados.
 
 ## Limitações
 
-1. Uma geração por tarefa, sem medida de variação entre execuções.
-2. Não está descartado que a LLM reproduza o que leu em artigos sobre o MIMIC. O teste
+1. Segue as regras de coorte do benchmark, mas não é uma réplica dele; os AUROC não são
+   diretamente comparáveis aos publicados.
+2. Uma geração por tarefa, sem medida de variação entre execuções.
+3. Não está descartado que a LLM reproduza o que leu em artigos sobre o MIMIC. O teste
    decisivo é validar em uma base nunca publicada.
-3. Hiperparâmetros fixos, sem ajuste; sem intervalos de confiança nem teste pareado.
-4. Só idade, sexo e exames laboratoriais; sem sinais vitais nem escala de coma.
-5. A pancreatite foi a tarefa de desenvolvimento do prompt; a linha de base logística foi
-   acrescentada depois dos primeiros resultados.
+4. Hiperparâmetros fixos, sem ajuste; a continuação de treino com 50 árvores fixas prejudica
+   a transferência quando há muito dado. Sem intervalos de confiança nem teste pareado.
+5. Só idade, sexo e exames laboratoriais; sem sinais vitais nem escala de coma.
+6. As coortes por doença são definidas pelo CID de alta, e duas delas têm menos de 60 óbitos.
+7. A regra de coorte foi corrigida depois de ver os resultados da primeira versão, e a linha
+   de base logística foi acrescentada depois. Nada foi pré-registrado.
 
 ## Geração
 

@@ -44,27 +44,39 @@ EXAMES = {
 AGG = dict(EXAMES.values())
 VARS = ["age", "male"] + list(AGG)
 
-# Coortes por doenca: desfecho = obito hospitalar; uma linha por paciente (primeira
-# internacao com UTI que tem o diagnostico). "posicao" diz se o CID precisa ser o principal.
+# Regras de coorte.
+#   BENCH: as do benchmark de UTI (Rockenschaub et al. 2023; YAIB, van de Water et al. 2024):
+#          predicao 24 h apos a entrada na UTI, usando so as primeiras 24 h, e exclusao de
+#          quem morreu ou saiu da UTI antes de 30 h. Vale para todo o painel.
+#   V1:    regra do piloto de pancreatite (janela de -6 h a +24 h, sem exclusao por tempo).
+#          Deixa entrar obitos ocorridos dentro da janela das variaveis; mantida so para
+#          reproduzir o notebook 02.
+BENCH = dict(h0=0, los_min_h=30)
+V1 = dict(h0=-6, los_min_h=0)
+
+# Coortes por doenca: desfecho = obito hospitalar; uma linha por paciente (primeira estadia
+# elegivel em internacao com o diagnostico). "posicao" diz se o CID precisa ser o principal.
 DOENCAS = {
-    "00_pancreatite": dict(nome="Pancreatite aguda (desenvolvimento)", cid9=r"^5770", cid10=r"^K85", posicao="qualquer"),
-    "01_sepse": dict(nome="Sepse", cid9=r"^(99591|99592|78552)", cid10=r"^(A40|A41|R652)", posicao="principal"),
-    "02_iam": dict(nome="Infarto agudo do miocárdio", cid9=r"^410", cid10=r"^I21", posicao="principal"),
-    "03_ic": dict(nome="Insuficiência cardíaca", cid9=r"^428", cid10=r"^I50", posicao="principal"),
-    "04_pneumonia": dict(nome="Pneumonia", cid9=r"^48[0-6]", cid10=r"^J1[2-8]", posicao="principal"),
-    "05_hda": dict(nome="Hemorragia digestiva", cid9=r"^578", cid10=r"^K92[012]", posicao="principal"),
-    "06_tep": dict(nome="Embolia pulmonar", cid9=r"^4151", cid10=r"^I26", posicao="principal"),
-    "07_cirrose": dict(nome="Cirrose", cid9=r"^571[256]", cid10=r"^(K703|K74)", posicao="principal"),
-    "08_avci": dict(nome="AVC isquêmico", cid9=r"^43[34]\d1", cid10=r"^I63", posicao="principal"),
-    "09_hic": dict(nome="Hemorragia intracerebral", cid9=r"^431", cid10=r"^I61", posicao="principal"),
-    "10_tce": dict(nome="Trauma cranioencefálico", cid9=r"^85[0-4]", cid10=r"^S06", posicao="principal"),
+    "00_pancreatite": dict(nome="Pancreatite aguda (desenvolvimento)", cid9=r"^5770", cid10=r"^K85", posicao="qualquer", regra=V1),
+    "01_sepse": dict(nome="Sepse", cid9=r"^(99591|99592|78552)", cid10=r"^(A40|A41|R652)", posicao="principal", regra=BENCH),
+    "02_iam": dict(nome="Infarto agudo do miocárdio", cid9=r"^410", cid10=r"^I21", posicao="principal", regra=BENCH),
+    "03_ic": dict(nome="Insuficiência cardíaca", cid9=r"^428", cid10=r"^I50", posicao="principal", regra=BENCH),
+    "04_pneumonia": dict(nome="Pneumonia", cid9=r"^48[0-6]", cid10=r"^J1[2-8]", posicao="principal", regra=BENCH),
+    "05_hda": dict(nome="Hemorragia digestiva", cid9=r"^578", cid10=r"^K92[012]", posicao="principal", regra=BENCH),
+    "06_tep": dict(nome="Embolia pulmonar", cid9=r"^4151", cid10=r"^I26", posicao="principal", regra=BENCH),
+    "07_cirrose": dict(nome="Cirrose", cid9=r"^571[256]", cid10=r"^(K703|K74)", posicao="principal", regra=BENCH),
+    "08_avci": dict(nome="AVC isquêmico", cid9=r"^43[34]\d1", cid10=r"^I63", posicao="principal", regra=BENCH),
+    "09_hic": dict(nome="Hemorragia intracerebral", cid9=r"^431", cid10=r"^I61", posicao="principal", regra=BENCH),
+    "10_tce": dict(nome="Trauma cranioencefálico", cid9=r"^85[0-4]", cid10=r"^S06", posicao="principal", regra=BENCH),
 }
-CONTROLES = {
+# Coortes sem filtro de diagnostico (primeira estadia elegivel de cada paciente, regra BENCH)
+GERAIS = {
+    "13_uti_geral": "UTI geral: óbito na UTI (tarefa do benchmark)",
     "11_readm30": "Controle: readmissão em 30 dias",
     "12_los7": "Controle: UTI > 7 dias",
 }
-NOMES = {k: v["nome"] for k, v in DOENCAS.items()} | CONTROLES
-PAINEL = [t for t in NOMES if t != "00_pancreatite"]
+NOMES = {k: v["nome"] for k, v in DOENCAS.items()} | GERAIS
+PAINEL = ["13_uti_geral"] + [t for t in DOENCAS if t != "00_pancreatite"] + ["11_readm30", "12_los7"]
 N_CONTROLE = 5000  # pacientes amostrados em cada controle negativo
 
 
@@ -79,23 +91,28 @@ def extrai_coortes(mimic: Path = MIMIC, destino: Path = REAL) -> pd.DataFrame:
     """
     dx = pd.read_csv(mimic / "hosp/diagnoses_icd.csv.gz", dtype={"icd_code": str})
     cod = dx["icd_code"].str.strip()
-    uti = pd.read_csv(mimic / "icu/icustays.csv.gz", parse_dates=["intime"],
-                      usecols=["subject_id", "hadm_id", "stay_id", "intime", "los"]).sort_values("intime")
-    adm = pd.read_csv(mimic / "hosp/admissions.csv.gz", parse_dates=["admittime", "dischtime"],
-                      usecols=["subject_id", "hadm_id", "admittime", "dischtime", "hospital_expire_flag"])
+    uti = pd.read_csv(mimic / "icu/icustays.csv.gz", parse_dates=["intime", "outtime"],
+                      usecols=["subject_id", "hadm_id", "stay_id", "intime", "outtime", "los"]).sort_values("intime")
+    adm = pd.read_csv(mimic / "hosp/admissions.csv.gz", parse_dates=["admittime", "dischtime", "deathtime"],
+                      usecols=["subject_id", "hadm_id", "admittime", "dischtime", "deathtime", "hospital_expire_flag"])
     pac = pd.read_csv(mimic / "hosp/patients.csv.gz", usecols=["subject_id", "gender", "anchor_age", "anchor_year"])
+    uti = uti.merge(adm[["hadm_id", "dischtime", "deathtime", "hospital_expire_flag"]], on="hadm_id")
 
-    coortes = {}
+    def elegiveis(regra):  # estadias que duraram pelo menos los_min_h horas
+        return uti[uti["los"] * 24 >= regra["los_min_h"]]
+
+    coortes, regras = {}, {}
     for tarefa, d in DOENCAS.items():
         m = ((dx["icd_version"] == 9) & cod.str.match(d["cid9"])) | ((dx["icd_version"] == 10) & cod.str.match(d["cid10"]))
         if d["posicao"] == "principal":
             m &= dx["seq_num"] == 1
-        c = uti[uti["hadm_id"].isin(set(dx.loc[m, "hadm_id"]))].drop_duplicates("subject_id")
-        c = c.merge(adm[["hadm_id", "hospital_expire_flag"]], on="hadm_id")
-        coortes[tarefa] = c.assign(outcome=c["hospital_expire_flag"])
+        e = elegiveis(d["regra"])
+        c = e[e["hadm_id"].isin(set(dx.loc[m, "hadm_id"]))].drop_duplicates("subject_id")
+        coortes[tarefa], regras[tarefa] = c.assign(outcome=c["hospital_expire_flag"]), d["regra"]
 
-    # controles negativos: primeira passagem por UTI de cada paciente, qualquer diagnostico
-    primeira = uti.drop_duplicates("subject_id").merge(adm[["hadm_id", "dischtime", "hospital_expire_flag"]], on="hadm_id")
+    primeira = elegiveis(BENCH).drop_duplicates("subject_id")
+    na_uti = primeira["deathtime"].between(primeira["intime"], primeira["outtime"])
+    coortes["13_uti_geral"] = primeira.assign(outcome=na_uti.astype(int))
     vivos = primeira[primeira["hospital_expire_flag"] == 0].sample(N_CONTROLE, random_state=0)
     prox = adm[["subject_id", "admittime"]].merge(vivos[["subject_id", "dischtime"]], on="subject_id")
     dias = (prox["admittime"] - prox["dischtime"]).dt.total_seconds() / 86400
@@ -103,8 +120,9 @@ def extrai_coortes(mimic: Path = MIMIC, destino: Path = REAL) -> pd.DataFrame:
     coortes["11_readm30"] = vivos.assign(outcome=vivos["subject_id"].isin(readm).astype(int))
     longa = primeira.sample(N_CONTROLE, random_state=1)
     coortes["12_los7"] = longa.assign(outcome=(longa["los"] > 7).astype(int))
+    regras |= {t: BENCH for t in GERAIS}
 
-    # uma unica passada pelo labevents, guardando so a janela de cada estadia de interesse
+    # uma unica passada pelo labevents, guardando as horas desde a entrada na UTI
     estadias = pd.concat([c[["stay_id", "subject_id", "intime"]] for c in coortes.values()]).drop_duplicates("stay_id")
     ids = set(estadias["subject_id"])
     partes = []
@@ -113,15 +131,16 @@ def extrai_coortes(mimic: Path = MIMIC, destino: Path = REAL) -> pd.DataFrame:
         bloco = bloco[bloco["itemid"].isin(EXAMES) & bloco["subject_id"].isin(ids) & (bloco["valuenum"] > 0)]
         if len(bloco):
             bloco = bloco.merge(estadias, on="subject_id")
-            h = (pd.to_datetime(bloco["charttime"]) - bloco["intime"]).dt.total_seconds() / 3600
-            partes.append(bloco.loc[(h >= -6) & (h <= 24), ["stay_id", "itemid", "valuenum"]])
+            bloco["h"] = (pd.to_datetime(bloco["charttime"]) - bloco["intime"]).dt.total_seconds() / 3600
+            partes.append(bloco.loc[(bloco["h"] >= -6) & (bloco["h"] <= 24), ["stay_id", "itemid", "valuenum", "h"]])
     lab = pd.concat(partes)
     lab["col"] = lab["itemid"].map(lambda i: EXAMES[i][0])
-    largo = pd.DataFrame({col: lab[lab["col"] == col].groupby("stay_id")["valuenum"].agg(como)
-                          for col, como in AGG.items()})
 
     resumo = []
     for tarefa, c in coortes.items():
+        na_janela = lab[lab["stay_id"].isin(set(c["stay_id"])) & (lab["h"] >= regras[tarefa]["h0"])]
+        largo = pd.DataFrame({col: na_janela[na_janela["col"] == col].groupby("stay_id")["valuenum"].agg(como)
+                              for col, como in AGG.items()})
         c = c.merge(pac, on="subject_id")
         c["age"] = c["anchor_age"] + c["intime"].dt.year - c["anchor_year"]
         c["male"] = (c["gender"] == "M").astype(int)
@@ -132,7 +151,7 @@ def extrai_coortes(mimic: Path = MIMIC, destino: Path = REAL) -> pd.DataFrame:
         resumo.append({"tarefa": tarefa, "coorte": NOMES[tarefa], "pacientes": len(final),
                        "eventos": int(final["outcome"].sum()), "taxa_%": round(100 * final["outcome"].mean(), 1),
                        "linhas_completas_%": round(100 * final.notna().all(axis=1).mean(), 1)})
-    return pd.DataFrame(resumo).set_index("tarefa")
+    return pd.DataFrame(resumo).set_index("tarefa").loc[["00_pancreatite"] + PAINEL]
 
 
 def carrega_tarefa(tarefa: str) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:

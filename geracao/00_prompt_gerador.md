@@ -34,6 +34,15 @@ Deliverables, all inside your working folder:
 Report back briefly: the latent structure, the outcome rate that came out, the percent of empty cells per column, and the main prognostic relationships you encoded. Do not paste rows.
 ```
 
+## Segunda rodada (regras do benchmark)
+
+O texto do prompt é o mesmo. Mudou só o `dicionario.md` de cada tarefa: a população passou a
+ser "pacientes que ainda estavam na UTI 30 horas após a entrada" e a janela das variáveis
+passou a ser "as primeiras 24 horas após a entrada na UTI". Foi acrescentada a tarefa
+`13_uti_geral`. Nesta rodada, o prompt foi entregue a cada instância como um arquivo
+(`tarefa.md`) dentro da pasta da tarefa, e não no corpo da mensagem; o conteúdo é idêntico.
+Os sintéticos da primeira rodada estão na tag `v1-janela-com-obitos-precoces`.
+
 ## Diferença em relação ao piloto de pancreatite
 
 No piloto, o simulador foi pedido em duas etapas (primeiro valores e desfecho, depois o
