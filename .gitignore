@@ -1,0 +1,34 @@
+# --- Dados reais: MIMIC-IV e tudo que deriva dele NUNCA entra no repositorio ---
+# (termo de uso do PhysioNet). Os notebooks leem de pastas externas, mas estas regras
+# ficam como segunda barreira caso alguem copie os arquivos para ca.
+dados_reais/
+derivados/
+mimic*/
+MIMIC*/
+*.csv.gz
+real_*.csv
+*_real.csv
+
+# --- Credenciais ---
+.env
+.env.*
+.aws/
+*.pem
+*.key
+
+# --- Python / Jupyter ---
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# --- Rascunhos locais ---
+_legado/
+saida.csv
+*.tmp
+
+# --- Sistema ---
+.DS_Store
+Thumbs.db
+desktop.ini
