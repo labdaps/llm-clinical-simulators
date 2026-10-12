@@ -220,27 +220,6 @@ def metricas(y, p) -> dict:
             "media_pred": float(p.mean()), "slope": float(recalibra(np.log(p / (1 - p)), y)[1])}
 
 
-class LogisticaRidge:
-    """Logistica com imputacao pela mediana, log1p e padronizacao ajustados no treino."""
-
-    def __init__(self, l2: float = 10.0):
-        self.l2 = l2
-
-    def _z(self, X):
-        return (np.log1p(np.where(np.isnan(X), self.med, X)) - self.mu) / self.dp
-
-    def fit(self, X, y):
-        X = np.asarray(X, float)
-        self.med = np.nan_to_num(np.nanmedian(X, axis=0))
-        Z = np.log1p(np.where(np.isnan(X), self.med, X))
-        self.mu, self.dp = Z.mean(0), Z.std(0) + 1e-9
-        self.beta = newton_logistico(self._z(X), y, l2=self.l2)
-        return self
-
-    def predict(self, X):
-        return sigmoide(self.beta[0] + self._z(np.asarray(X, float)) @ self.beta[1:])
-
-
 def escore_sinais(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series) -> np.ndarray:
     """Soma de z-scores com o sinal de livro-texto. Nenhum parametro vem do dado real:
     mediana, media e desvio-padrao sao os do sintetico."""
@@ -257,8 +236,7 @@ def escore_sinais(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series) -> 
 BRACOS = {
     "S": "Escore de sinais (sem dado)",
     "B": "Só sintético",
-    "A": "Só real (XGBoost)",
-    "AL": "Só real (logística)",
+    "A": "Só real",
     "T1": "Sintético + recalibração",
     "T2": "Sintético + continuação de treino",
 }
@@ -274,7 +252,7 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
 
     O sintetico e fixo e fica fora do laco. Em cada fold de teste (sempre pacientes reais):
       S   escore de sinais           B   XGBoost treinado so no sintetico
-      A   XGBoost so em n reais      AL  logistica ridge so em n reais
+      A   XGBoost so em n reais
       T1  B recalibrado em n reais   T2  B com mais arvores treinadas em n reais
     """
     import xgboost as xgb
@@ -317,8 +295,6 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                 Xn, yn = X[idx], y[idx]
                 linhas.append({"fold": f, "braco": "A", "n": rot,
                                **metricas(yte, xgb.train(PARAMS, dm(Xn, yn), RODADAS).predict(dte))})
-                linhas.append({"fold": f, "braco": "AL", "n": rot,
-                               **metricas(yte, LogisticaRidge().fit(Xn, yn).predict(X[te]))})
                 ab = recalibra(booster_s.predict(dm(Xn), output_margin=True), yn)
                 linhas.append({"fold": f, "braco": "T1", "n": rot,
                                **metricas(yte, sigmoide(ab[0] + ab[1] * lp_te))})
@@ -350,7 +326,7 @@ def avalia_e_grava(tarefa: str) -> pd.DataFrame:
 
 
 ORDEM_N = ["0", "25", "50", "100", "200", "400", "800", "1600", "todos"]
-CORES = {"A": "#0072B2", "AL": "#56B4E9", "T2": "#D55E00", "B": "#009E73", "S": "#7F7F7F"}
+CORES = {"A": "#0072B2", "T2": "#D55E00", "B": "#009E73", "S": "#7F7F7F"}
 
 
 def tabela(res: pd.DataFrame, braco: str, metrica: str = "auroc") -> pd.DataFrame:
@@ -361,10 +337,10 @@ def tabela(res: pd.DataFrame, braco: str, metrica: str = "auroc") -> pd.DataFram
 
 
 def grafico_curva(ax, r: pd.DataFrame, titulo: str) -> None:
-    """AUROC por n de pacientes reais: so real (XGBoost e logistica) contra transferencia;
+    """AUROC por n de pacientes reais: so real contra transferencia;
     linhas horizontais para o que nao usa paciente real (so sintetico e escore de sinais)."""
     n_treino = 0.8 * r["n_real"].iloc[0]  # tamanho do fold de treino quando n = "todos"
-    for b, estilo in [("A", "-"), ("AL", "--"), ("T2", "-")]:
+    for b, estilo in [("A", "-"), ("T2", "-")]:
         d = r[r["braco"] == b]
         x = [n_treino if n == "todos" else float(n) for n in d["n"]]
         ax.plot(x, d["auroc"], estilo, marker="o", ms=3, color=CORES[b], label=BRACOS[b])

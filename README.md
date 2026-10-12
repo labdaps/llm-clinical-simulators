@@ -28,40 +28,40 @@ horas, e só pacientes que ainda estavam na UTI às 30 horas.
 
 A primeira versão deste repositório (tag `v1-janela-com-obitos-precoces`) não excluía quem
 morria ou saía da UTI dentro da janela das variáveis, o que inflava o AUROC de todos os
-braços em até 0,06. Os resultados abaixo já são os corrigidos.
+braços em até 0,09. Os resultados abaixo já são os corrigidos.
 
 **Não é uma réplica do YAIB:** usamos 21 variáveis (idade, sexo e 19 exames) em vez de cerca
 de 50, extração própria em vez do pacote `ricu`, e uma estadia por paciente.
 
 ## Resultado principal
 
-AUROC em pacientes reais (validação cruzada 5×5). "Só real" é o melhor entre XGBoost e
-regressão logística regularizada treinados nos mesmos pacientes.
+AUROC em pacientes reais (validação cruzada 5×5). Todos os modelos são XGBoost com os mesmos
+hiperparâmetros.
 
 | Tarefa | Pacientes (eventos) | Escore de sinais | Só sintético | Só real, n=50 | Transfer., n=50 | Só real, todos | Transfer., todos | Real alcança o sintético com |
 |---|---|---|---|---|---|---|---|---|
 | **UTI geral, óbito na UTI (tarefa do benchmark)** | 48.145 (3.701) | 0,74 | 0,76 | 0,67 | 0,75 | 0,82 | 0,79 | 1.600 |
-| Sepse | 3.576 (929) | 0,68 | 0,69 | 0,64 | 0,67 | 0,74 | 0,73 | 400 |
-| Infarto agudo do miocárdio | 2.871 (273) | 0,82 | 0,85 | 0,78 | 0,84 | 0,86 | 0,87 | 1.600 |
-| Insuficiência cardíaca | 1.059 (116) | 0,70 | 0,73 | 0,62 | 0,70 | 0,74 | 0,75 | 800 |
-| Pneumonia | 813 (112) | 0,66 | 0,71 | 0,60 | 0,67 | 0,71 | 0,69 | todos |
+| Sepse | 3.576 (929) | 0,68 | 0,69 | 0,62 | 0,67 | 0,74 | 0,73 | 800 |
+| Infarto agudo do miocárdio | 2.871 (273) | 0,82 | 0,85 | 0,76 | 0,84 | 0,86 | 0,87 | 1.600 |
+| Insuficiência cardíaca | 1.059 (116) | 0,70 | 0,73 | 0,61 | 0,70 | 0,72 | 0,75 | não alcança |
+| Pneumonia | 813 (112) | 0,66 | 0,71 | 0,56 | 0,67 | 0,63 | 0,69 | não alcança |
 | Hemorragia digestiva | 512 (51) | 0,77 | 0,82 | 0,73 | 0,80 | 0,78 | 0,81 | não alcança |
-| Embolia pulmonar | 473 (59) | 0,86 | 0,85 | 0,80 | 0,83 | 0,83 | 0,85 | não alcança |
+| Embolia pulmonar | 473 (59) | 0,86 | 0,85 | 0,74 | 0,83 | 0,83 | 0,85 | não alcança |
 | Cirrose | 570 (114) | 0,64 | 0,73 | 0,71 | 0,78 | 0,80 | 0,83 | 100 |
-| AVC isquêmico | 2.033 (290) | 0,76 | 0,79 | 0,71 | 0,76 | 0,79 | 0,80 | não alcança |
-| Hemorragia intracerebral | 1.441 (303) | 0,75 | 0,78 | 0,70 | 0,75 | 0,78 | 0,79 | todos |
+| AVC isquêmico | 2.033 (290) | 0,76 | 0,79 | 0,68 | 0,76 | 0,78 | 0,80 | não alcança |
+| Hemorragia intracerebral | 1.441 (303) | 0,75 | 0,78 | 0,68 | 0,75 | 0,78 | 0,79 | todos |
 | Trauma cranioencefálico | 1.604 (219) | 0,76 | 0,77 | 0,71 | 0,77 | 0,79 | 0,80 | todos |
-| *Controle: readmissão em 30 dias* | 5.000 (910) | 0,58 | 0,58 | 0,53 | 0,55 | 0,58 | 0,57 | todos |
+| *Controle: readmissão em 30 dias* | 5.000 (910) | 0,58 | 0,58 | 0,53 | 0,55 | 0,57 | 0,57 | não alcança |
 | *Controle: UTI > 7 dias* | 5.000 (816) | 0,57 | 0,61 | 0,56 | 0,60 | 0,69 | 0,67 | 400 |
 
 ![AUROC por número de pacientes reais no treino](resultados/painel_curvas.png)
 
 - **O sintético sozinho vale centenas de pacientes reais.** Nas dez coortes por doença,
-  supera o melhor modelo só-real de 50 pacientes em todas e o de 200 em nove. Na UTI geral,
+  supera o modelo só-real de 50 pacientes em todas e o de 200 em nove. Na UTI geral,
   o real precisa de cerca de 1.600 pacientes para alcançá-lo.
-- **A transferência ajuda com pouco dado:** de +0,03 a +0,09 de AUROC com 50 pacientes reais.
+- **A transferência ajuda com pouco dado:** de +0,06 a +0,11 de AUROC com 50 pacientes reais.
 - **Com muito dado, não ajuda e pode atrapalhar.** Nas coortes por doença o ganho final fica
-  entre −0,02 e +0,04, dentro do ruído. Na UTI geral, com 38 mil pacientes no treino, a
+  entre −0,01 e +0,06, em boa parte dentro do ruído. Na UTI geral, com 38 mil pacientes no treino, a
   transferência perde: 0,79 contra 0,82.
 - **O escore de sinais explica a maior parte:** somar as variáveis com o sinal de livro-texto
   já chega perto; o simulador acrescenta em geral de 0,01 a 0,05, e em embolia pulmonar nada.
@@ -130,12 +130,14 @@ nativa do XGBoost.
 2. Uma geração por tarefa, sem medida de variação entre execuções.
 3. Não está descartado que a LLM reproduza o que leu em artigos sobre o MIMIC. O teste
    decisivo é validar em uma base nunca publicada.
-4. Hiperparâmetros fixos, sem ajuste; a continuação de treino com 50 árvores fixas prejudica
-   a transferência quando há muito dado. Sem intervalos de confiança nem teste pareado.
+4. Hiperparâmetros fixos, sem ajuste. O XGBoost só-real sofre sobreajuste com poucos
+   pacientes, o que aumenta o ganho aparente da transferência com n pequeno; e a continuação
+   de treino com 50 árvores fixas prejudica a transferência quando há muito dado. Sem
+   intervalos de confiança nem teste pareado.
 5. Só idade, sexo e exames laboratoriais; sem sinais vitais nem escala de coma.
 6. As coortes por doença são definidas pelo CID de alta, e duas delas têm menos de 60 óbitos.
-7. A regra de coorte foi corrigida depois de ver os resultados da primeira versão, e a linha
-   de base logística foi acrescentada depois. Nada foi pré-registrado.
+7. A regra de coorte foi corrigida depois de ver os resultados da primeira versão. Nada foi
+   pré-registrado.
 
 ## Geração
 
