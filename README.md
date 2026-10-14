@@ -54,7 +54,9 @@ hiperparâmetros escolhidos por validação interna em cada braço.
 | *Controle: readmissão em 30 dias* | 5.000 (910) | 0,58 | 0,57 | 0,52 | 0,56 | 0,59 | 0,57 | todos |
 | *Controle: UTI > 7 dias* | 5.000 (816) | 0,57 | 0,61 | 0,55 | 0,60 | 0,69 | 0,69 | 400 |
 
-![AUROC por número de pacientes reais no treino](resultados/painel_curvas.png)
+![Sintético comparado ao real](resultados/figuras/fig1_sintetico_vs_real.png)
+
+![Ganho da transferência por número de pacientes reais](resultados/figuras/fig2_ganho_transferencia.png)
 
 - **O sintético sozinho vale centenas de pacientes reais.** Nas dez coortes por doença,
   supera o modelo só-real de 50 pacientes em todas e o de 200 em nove. Na UTI geral,
@@ -79,6 +81,7 @@ notebook 03.
 | `notebooks/01_extracao_coortes.ipynb` | Monta as coortes reais a partir do MIMIC-IV. **Exige acesso ao MIMIC** |
 | `notebooks/02_piloto_pancreatite.ipynb` | Tarefa de desenvolvimento, com a regra de coorte antiga e a falha declarada. **Exige as coortes reais** |
 | `notebooks/03_painel.ipynb` | O painel de 13 tarefas. **Roda sem o MIMIC**, a partir dos resultados agregados |
+| `notebooks/04_figuras.ipynb` | As figuras do painel, gravadas em `resultados/figuras/`. **Roda sem o MIMIC** |
 | `src/sintllm.py` | Extração, métricas e avaliação usadas pelos notebooks |
 | `geracao/00_prompt_gerador.md` | Prompt de geração, congelado antes do painel |
 | `geracao/painel/<tarefa>/` | O que cada instância da LLM recebeu (`dicionario.md`) e entregou (`simulador.py`, `sint.csv`, `sinais.json`) |

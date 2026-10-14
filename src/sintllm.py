@@ -416,7 +416,7 @@ def avalia_e_grava(tarefa: str) -> pd.DataFrame:
 
 
 ORDEM_N = ["0", "25", "50", "100", "200", "400", "800", "1600", "todos"]
-CORES = {"A": "#0072B2", "T2": "#D55E00", "B": "#009E73", "S": "#7F7F7F"}
+CORES = {"A": "#2a78d6", "T2": "#eb6834", "B": "#1baf7a", "S": "#8a8984"}
 
 
 def tabela(res: pd.DataFrame, braco: str, metrica: str = "auroc") -> pd.DataFrame:
