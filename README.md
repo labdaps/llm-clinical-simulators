@@ -58,6 +58,12 @@ hiperparâmetros escolhidos por validação interna em cada braço.
 
 ![Ganho da transferência por número de pacientes reais](resultados/figuras/fig2_ganho_transferencia.png)
 
+![Pacientes reais que o modelo só-real precisa para empatar com o sintético](resultados/figuras/fig3_pacientes_equivalentes.png)
+
+![Calibração do sintético puro e recalibrado](resultados/figuras/fig4_calibracao.png)
+
+![AUROC por número de pacientes reais no treino, por tarefa](resultados/figuras/fig5_curvas.png)
+
 - **O sintético sozinho vale centenas de pacientes reais.** Nas dez coortes por doença,
   supera o modelo só-real de 50 pacientes em todas e o de 200 em nove. Na UTI geral,
   o real precisa de cerca de 800 pacientes para alcançá-lo.
