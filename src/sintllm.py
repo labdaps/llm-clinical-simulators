@@ -3,6 +3,7 @@
 Tres blocos:
   1. extracao das coortes reais do MIMIC-IV (so quem tem acesso credenciado consegue rodar);
   2. metricas e modelos (numpy + XGBoost; sem scikit-learn);
+     hiperparametros escolhidos por validacao interna;
   3. avaliacao de uma tarefa: real, sintetico e transferencia, com teste sempre em real.
 
 Linha de comando (opcional, para rodar as tarefas em paralelo):
@@ -18,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import xgboost as xgb
 
 RAIZ = Path(__file__).resolve().parents[1]
 GERACAO = RAIZ / "geracao"
@@ -241,9 +243,92 @@ BRACOS = {
     "T2": "Sintético + continuação de treino",
 }
 TAMANHOS = [25, 50, 100, 200, 400, 800, 1600, None]  # None = todo o fold de treino
+
+# Hiperparametros fixos: usados so no notebook 02, para comparar as versoes do sintetico.
 PARAMS = {"objective": "binary:logistic", "eta": 0.05, "max_depth": 3, "min_child_weight": 1,
           "subsample": 0.8, "colsample_bytree": 0.8, "lambda": 1.0, "nthread": 2, "verbosity": 0, "seed": 0}
-RODADAS, RODADAS_EXTRA = 200, 50
+RODADAS = 200
+
+# Busca de hiperparametros. Cada braco escolhe a configuracao e o numero de arvores em
+# validacao interna (criterio em CRITERIO), feita so com os dados de treino daquele braco:
+#   so real          -> validacao interna nos n pacientes reais
+#   so sintetico     -> validacao interna no proprio sintetico (nenhum paciente real)
+#   continuacao      -> validacao interna nos n pacientes reais, partindo do modelo sintetico;
+#                       "0 arvores a mais" e uma opcao, isto e, ficar com o modelo sintetico.
+BASE = {"objective": "binary:logistic", "subsample": 0.8, "colsample_bytree": 0.8,
+        "nthread": 1, "verbosity": 0, "seed": 0}
+GRADE = [
+    {"max_depth": 1, "eta": 0.10, "min_child_weight": 1, "lambda": 1},
+    {"max_depth": 2, "eta": 0.10, "min_child_weight": 1, "lambda": 1},
+    {"max_depth": 2, "eta": 0.05, "min_child_weight": 5, "lambda": 10},
+    {"max_depth": 3, "eta": 0.05, "min_child_weight": 1, "lambda": 1},
+    {"max_depth": 3, "eta": 0.10, "min_child_weight": 5, "lambda": 10},
+    {"max_depth": 5, "eta": 0.05, "min_child_weight": 5, "lambda": 1},
+]
+ARVORES = [25, 50, 100, 200, 400]              # so real
+ARVORES_SINT = [50, 100, 200, 400, 800]        # so sintetico
+ARVORES_EXTRA = [0, 10, 25, 50, 100, 200, 400]  # continuacao de treino
+
+
+def _dm(X, y=None):
+    return xgb.DMatrix(X, label=y, feature_names=VARS)
+
+
+def logloss(y, p) -> float:
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
+# Criterio da busca. "auroc" e o padrao, por ser a metrica principal do estudo. "logloss" fica
+# como analise de sensibilidade: com poucos pacientes ele prefere modelos quase constantes,
+# o que derruba a discriminacao (ver resultados/v3_ajuste_por_logloss).
+CRITERIO = os.environ.get("SINT_LLM_CRITERIO", "auroc")
+
+
+def _divisoes(y, rng):
+    """Validacao interna estratificada: 3 folds (repetidos 3 vezes ate 400 linhas), ou um
+    unico holdout de 20% acima de 5.000 linhas."""
+    k = 5 if len(y) > 5000 else 3
+    repeticoes = 3 if len(y) <= 400 else 1
+    divisoes = []
+    for _ in range(repeticoes):
+        fold = np.empty(len(y), int)
+        for g in (np.where(y == 1)[0], np.where(y == 0)[0]):
+            fold[rng.permutation(g)] = np.arange(len(g)) % k
+        divisoes += [(np.where(fold != f)[0], np.where(fold == f)[0]) for f in range(1 if k == 5 else k)]
+    return divisoes
+
+
+def busca(X, y, rng, pontos, base=None):
+    """Escolhe (configuracao, numero de arvores) pelo CRITERIO em validacao interna.
+
+    Com `base`, as arvores sao acrescentadas a esse modelo (continuacao de treino) e `pontos`
+    conta so as arvores novas. Empates ficam com a primeira opcao (menos arvores).
+    """
+    n_base = base.num_boosted_rounds() if base is not None else 0
+    divisoes = _divisoes(y, rng)
+    melhor = (np.inf, None, None)
+    for g in GRADE:
+        perda = np.zeros(len(pontos))
+        for tr, va in divisoes:
+            modelo = xgb.train({**BASE, **g}, _dm(X[tr], y[tr]), max(pontos), xgb_model=base)
+            dva = _dm(X[va])
+            for j, k in enumerate(pontos):
+                pred = modelo.predict(dva, iteration_range=(0, n_base + k))
+                if CRITERIO == "logloss":
+                    perda[j] += logloss(y[va], pred) * len(va)
+                elif 0 < y[va].sum() < len(va):
+                    perda[j] -= auroc(y[va], pred)
+        j = int(np.argmin(perda))
+        if perda[j] < melhor[0]:
+            melhor = (perda[j], g, pontos[j])
+    return melhor[1], melhor[2]
+
+
+def treina(X, y, g, k, base=None):
+    if base is not None and k == 0:
+        return base
+    return xgb.train({**BASE, **g}, _dm(X, y), k, xgb_model=base)
 
 
 def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | None = None,
@@ -254,15 +339,13 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
       S   escore de sinais           B   XGBoost treinado so no sintetico
       A   XGBoost so em n reais
       T1  B recalibrado em n reais   T2  B com mais arvores treinadas em n reais
+    Os hiperparametros de B, A e T2 sao escolhidos por `busca`; o fold de teste nunca participa.
     """
-    import xgboost as xgb
-
-    def dm(X, y=None):
-        return xgb.DMatrix(X, label=y, feature_names=VARS)
-
     Xs, ys = sint[VARS].to_numpy(float), sint["outcome"].to_numpy()
     X, y = real[VARS].to_numpy(float), real["outcome"].to_numpy()
-    booster_s = xgb.train(PARAMS, dm(Xs, ys), RODADAS)
+    rng_int = np.random.default_rng(semente + 1)  # so para as divisoes da validacao interna
+    g_s, k_s = busca(Xs, ys, rng_int, ARVORES_SINT)
+    booster_s = treina(Xs, ys, g_s, k_s)
     escore = escore_sinais(real, sint, sinais) if sinais is not None else None
 
     rng = np.random.default_rng(semente)
@@ -275,12 +358,13 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
         for kf in range(k):
             f = rep * k + kf
             te, tr = np.where(fold == kf)[0], np.where(fold != kf)[0]
-            dte, yte = dm(X[te]), y[te]
+            dte, yte = _dm(X[te]), y[te]
             lp_te = booster_s.predict(dte, output_margin=True)
             if escore is not None:
                 linhas.append({"fold": f, "braco": "S", "n": "0", "auroc": auroc(yte, escore[te]),
                                "auprc": auprc(yte, escore[te])})
-            linhas.append({"fold": f, "braco": "B", "n": "0", **metricas(yte, sigmoide(lp_te))})
+            linhas.append({"fold": f, "braco": "B", "n": "0", "prof": g_s["max_depth"], "arvores": k_s,
+                           **metricas(yte, sigmoide(lp_te))})
             for n in tamanhos:
                 if n is not None and n >= len(tr):
                     continue
@@ -293,22 +377,28 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                                           rng.choice(neg, n - n_pos, replace=False)])
                 rot = "todos" if n is None else str(n)
                 Xn, yn = X[idx], y[idx]
-                linhas.append({"fold": f, "braco": "A", "n": rot,
-                               **metricas(yte, xgb.train(PARAMS, dm(Xn, yn), RODADAS).predict(dte))})
-                ab = recalibra(booster_s.predict(dm(Xn), output_margin=True), yn)
+
+                g_a, k_a = busca(Xn, yn, rng_int, ARVORES)
+                linhas.append({"fold": f, "braco": "A", "n": rot, "prof": g_a["max_depth"], "arvores": k_a,
+                               **metricas(yte, treina(Xn, yn, g_a, k_a).predict(dte))})
+
+                ab = recalibra(booster_s.predict(_dm(Xn), output_margin=True), yn)
                 linhas.append({"fold": f, "braco": "T1", "n": rot,
                                **metricas(yte, sigmoide(ab[0] + ab[1] * lp_te))})
-                cont = xgb.train(PARAMS, dm(Xn, yn), RODADAS_EXTRA, xgb_model=booster_s)
-                linhas.append({"fold": f, "braco": "T2", "n": rot, **metricas(yte, cont.predict(dte))})
+
+                g_t, k_t = busca(Xn, yn, rng_int, ARVORES_EXTRA, base=booster_s)
+                linhas.append({"fold": f, "braco": "T2", "n": rot, "prof": g_t["max_depth"], "arvores": k_t,
+                               **metricas(yte, treina(Xn, yn, g_t, k_t, base=booster_s).predict(dte))})
     return pd.DataFrame(linhas)
 
 
 def resume(por_fold: pd.DataFrame) -> pd.DataFrame:
-    """Agrega os folds: media (e desvio-padrao do AUROC); mediana para o slope."""
+    """Agrega os folds: media (e desvio-padrao do AUROC); mediana para o slope e para o numero
+    de arvores escolhido; profundidade media escolhida."""
     return por_fold.groupby(["braco", "n"], sort=False).agg(
         auroc=("auroc", "mean"), auroc_dp=("auroc", "std"), auprc=("auprc", "mean"),
         brier=("brier", "mean"), slope=("slope", "median"), media_pred=("media_pred", "mean"),
-        folds=("fold", "count")).reset_index()
+        prof=("prof", "mean"), arvores=("arvores", "median"), folds=("fold", "count")).reset_index()
 
 
 def avalia_e_grava(tarefa: str) -> pd.DataFrame:

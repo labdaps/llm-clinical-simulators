@@ -35,34 +35,34 @@ de 50, extração própria em vez do pacote `ricu`, e uma estadia por paciente.
 
 ## Resultado principal
 
-AUROC em pacientes reais (validação cruzada 5×5). Todos os modelos são XGBoost com os mesmos
-hiperparâmetros.
+AUROC em pacientes reais (validação cruzada 5×5). Todos os modelos são XGBoost, com
+hiperparâmetros escolhidos por validação interna em cada braço.
 
 | Tarefa | Pacientes (eventos) | Escore de sinais | Só sintético | Só real, n=50 | Transfer., n=50 | Só real, todos | Transfer., todos | Real alcança o sintético com |
 |---|---|---|---|---|---|---|---|---|
-| **UTI geral, óbito na UTI (tarefa do benchmark)** | 48.145 (3.701) | 0,74 | 0,76 | 0,67 | 0,75 | 0,82 | 0,79 | 1.600 |
-| Sepse | 3.576 (929) | 0,68 | 0,69 | 0,62 | 0,67 | 0,74 | 0,73 | 800 |
-| Infarto agudo do miocárdio | 2.871 (273) | 0,82 | 0,85 | 0,76 | 0,84 | 0,86 | 0,87 | 1.600 |
-| Insuficiência cardíaca | 1.059 (116) | 0,70 | 0,73 | 0,61 | 0,70 | 0,72 | 0,75 | não alcança |
-| Pneumonia | 813 (112) | 0,66 | 0,71 | 0,56 | 0,67 | 0,63 | 0,69 | não alcança |
-| Hemorragia digestiva | 512 (51) | 0,77 | 0,82 | 0,73 | 0,80 | 0,78 | 0,81 | não alcança |
-| Embolia pulmonar | 473 (59) | 0,86 | 0,85 | 0,74 | 0,83 | 0,83 | 0,85 | não alcança |
-| Cirrose | 570 (114) | 0,64 | 0,73 | 0,71 | 0,78 | 0,80 | 0,83 | 100 |
-| AVC isquêmico | 2.033 (290) | 0,76 | 0,79 | 0,68 | 0,76 | 0,78 | 0,80 | não alcança |
-| Hemorragia intracerebral | 1.441 (303) | 0,75 | 0,78 | 0,68 | 0,75 | 0,78 | 0,79 | todos |
-| Trauma cranioencefálico | 1.604 (219) | 0,76 | 0,77 | 0,71 | 0,77 | 0,79 | 0,80 | todos |
-| *Controle: readmissão em 30 dias* | 5.000 (910) | 0,58 | 0,58 | 0,53 | 0,55 | 0,57 | 0,57 | não alcança |
-| *Controle: UTI > 7 dias* | 5.000 (816) | 0,57 | 0,61 | 0,56 | 0,60 | 0,69 | 0,67 | 400 |
+| **UTI geral, óbito na UTI (tarefa do benchmark)** | 48.145 (3.701) | 0,74 | 0,76 | 0,65 | 0,74 | 0,82 | 0,82 | 800 |
+| Sepse | 3.576 (929) | 0,68 | 0,70 | 0,60 | 0,68 | 0,73 | 0,74 | 800 |
+| Infarto agudo do miocárdio | 2.871 (273) | 0,82 | 0,85 | 0,74 | 0,83 | 0,86 | 0,87 | 800 |
+| Insuficiência cardíaca | 1.059 (116) | 0,70 | 0,72 | 0,60 | 0,70 | 0,75 | 0,74 | 800 |
+| Pneumonia | 813 (112) | 0,66 | 0,70 | 0,54 | 0,67 | 0,64 | 0,69 | não alcança |
+| Hemorragia digestiva | 512 (51) | 0,77 | 0,81 | 0,70 | 0,80 | 0,80 | 0,81 | não alcança |
+| Embolia pulmonar | 473 (59) | 0,86 | 0,85 | 0,74 | 0,83 | 0,84 | 0,85 | não alcança |
+| Cirrose | 570 (114) | 0,64 | 0,73 | 0,71 | 0,75 | 0,80 | 0,83 | 100 |
+| AVC isquêmico | 2.033 (290) | 0,76 | 0,79 | 0,68 | 0,78 | 0,78 | 0,79 | não alcança |
+| Hemorragia intracerebral | 1.441 (303) | 0,75 | 0,77 | 0,67 | 0,75 | 0,78 | 0,78 | 800 |
+| Trauma cranioencefálico | 1.604 (219) | 0,76 | 0,77 | 0,70 | 0,76 | 0,80 | 0,80 | 800 |
+| *Controle: readmissão em 30 dias* | 5.000 (910) | 0,58 | 0,57 | 0,52 | 0,56 | 0,59 | 0,57 | todos |
+| *Controle: UTI > 7 dias* | 5.000 (816) | 0,57 | 0,61 | 0,55 | 0,60 | 0,69 | 0,69 | 400 |
 
 ![AUROC por número de pacientes reais no treino](resultados/painel_curvas.png)
 
 - **O sintético sozinho vale centenas de pacientes reais.** Nas dez coortes por doença,
   supera o modelo só-real de 50 pacientes em todas e o de 200 em nove. Na UTI geral,
-  o real precisa de cerca de 1.600 pacientes para alcançá-lo.
-- **A transferência ajuda com pouco dado:** de +0,06 a +0,11 de AUROC com 50 pacientes reais.
-- **Com muito dado, não ajuda e pode atrapalhar.** Nas coortes por doença o ganho final fica
-  entre −0,01 e +0,06, em boa parte dentro do ruído. Na UTI geral, com 38 mil pacientes no treino, a
-  transferência perde: 0,79 contra 0,82.
+  o real precisa de cerca de 800 pacientes para alcançá-lo.
+- **A transferência ajuda com pouco dado:** de +0,04 a +0,13 de AUROC com 50 pacientes reais.
+- **Com muito dado, não ajuda nem atrapalha.** Nas coortes por doença o ganho final fica entre
+  zero e +0,05, quase todo dentro do ruído. Na UTI geral, com 38 mil pacientes no treino, a
+  transferência empata com o só-real (0,82 nos dois).
 - **O escore de sinais explica a maior parte:** somar as variáveis com o sinal de livro-texto
   já chega perto; o simulador acrescenta em geral de 0,01 a 0,05, e em embolia pulmonar nada.
 - **Calibração é o ponto fraco do sintético puro;** recalibrar com 50 pacientes reais
@@ -85,6 +85,7 @@ notebook 03.
 | `geracao/pancreatite/` | Idem para o piloto, com as três versões do sintético |
 | `resultados/painel/` | Métricas por braço e tamanho de amostra (só agregados) |
 | `resultados/v1_janela_com_obitos_precoces/` | Resultados da primeira versão, guardados para a comparação |
+| `resultados/v2_hiperparametros_fixos/` e `v3_ajuste_por_logloss/` | As mesmas coortes com outras formas de escolher os hiperparâmetros |
 
 Os notebooks já estão executados; dá para ler tudo no próprio GitHub sem rodar nada.
 
@@ -130,13 +131,13 @@ nativa do XGBoost.
 2. Uma geração por tarefa, sem medida de variação entre execuções.
 3. Não está descartado que a LLM reproduza o que leu em artigos sobre o MIMIC. O teste
    decisivo é validar em uma base nunca publicada.
-4. Hiperparâmetros fixos, sem ajuste. O XGBoost só-real sofre sobreajuste com poucos
-   pacientes, o que aumenta o ganho aparente da transferência com n pequeno; e a continuação
-   de treino com 50 árvores fixas prejudica a transferência quando há muito dado. Sem
-   intervalos de confiança nem teste pareado.
+4. A busca de hiperparâmetros é pequena (seis configurações) e ruidosa com poucos pacientes:
+   com 25 ou 50, o modelo só-real ajustado não chega a superar o de hiperparâmetros fixos.
+   Sem intervalos de confiança nem teste pareado.
 5. Só idade, sexo e exames laboratoriais; sem sinais vitais nem escala de coma.
 6. As coortes por doença são definidas pelo CID de alta, e duas delas têm menos de 60 óbitos.
-7. A regra de coorte foi corrigida depois de ver os resultados da primeira versão. Nada foi
+7. A regra de coorte foi corrigida depois de ver os resultados da primeira versão, e quatro
+   formas de avaliar foram testadas em sequência sobre as mesmas coortes. Nada foi
    pré-registrado.
 
 ## Geração
