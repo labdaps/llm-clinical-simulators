@@ -4,7 +4,7 @@ Dados sintéticos gerados só com o conhecimento clínico de uma LLM treinam um 
 E pré-treinar no sintético para depois transferir a poucos pacientes reais ganha de treinar
 só nos reais?
 
-**Status (11/10/2026):** piloto exploratório, segunda rodada. Painel de 13 tarefas no
+**Status (15/10/2026):** piloto exploratório. Painel de 13 tarefas no
 MIMIC-IV 3.1 com as regras de coorte do benchmark de UTI, uma geração por tarefa. Nada
 pré-registrado.
 
@@ -77,6 +77,38 @@ hiperparâmetros escolhidos por validação interna em cada braço.
   resolve.
 - **A readmissão fica perto do acaso** com ou sem sintético: o método não fabrica sinal.
 
+## Contra o benchmark e contra os concorrentes
+
+**Benchmark.** Na mesma coorte de óbito na UTI, com as 52 variáveis do YAIB (um valor por
+variável nas primeiras 24 horas), o modelo só-real reproduz o número publicado:
+
+| | AUROC | AUPRC |
+|---|---|---|
+| YAIB, LightGBM (artigo; MIMIC-IV 2.2, série horária) | 0,877 | 0,442 |
+| Nosso só-real, 52 variáveis, todos os pacientes (MIMIC-IV 3.1) | 0,880 | 0,451 |
+| Nosso só-sintético, 52 variáveis, nenhum paciente real | 0,787 | 0,317 |
+
+**Concorrentes.** Duas alternativas rodadas nas mesmas coortes, dobras e subamostras:
+
+- **AutoElicit** (Capstick et al., ICML 2025): a mesma LLM informa, para cada variável, a
+  distribuição típica e o odds ratio, que viram o prior de uma regressão logística.
+- **Cópula gaussiana**: gerador treinado nos próprios *n* pacientes reais, sem conhecimento
+  externo.
+
+| AUROC médio nas 10 coortes por doença | Sem paciente real | 50 reais | Todos |
+|---|---|---|---|
+| Só real | – | 0,67 | 0,78 |
+| Cópula + reais | – | 0,68 | 0,77 |
+| AutoElicit | 0,76 | 0,76 | 0,78 |
+| Simulador da LLM (+ continuação de treino) | 0,77 | 0,76 | 0,79 |
+
+- **O conhecimento da LLM é o que vale:** a cópula quase não ajuda; o simulador e o
+  AutoElicit ficam muito acima do real com poucos pacientes.
+- **Em discriminação, o AutoElicit empata com o simulador nas coortes por doença.** O
+  simulador ganha com as 52 variáveis do YAIB (0,787 contra 0,765 sem dado real), com
+  muitos pacientes na UTI geral e, sobretudo, em **calibração**: o AutoElicit é confiante
+  demais (slope de 0,2 a 0,8) mesmo depois de ver 50 pacientes reais.
+
 Detalhes, AUPRC, calibração, a comparação com a primeira versão e as limitações estão no
 notebook 03.
 
@@ -86,11 +118,12 @@ notebook 03.
 |---|---|
 | `notebooks/01_extracao_coortes.ipynb` | Monta as coortes reais a partir do MIMIC-IV. **Exige acesso ao MIMIC** |
 | `notebooks/02_piloto_pancreatite.ipynb` | Tarefa de desenvolvimento, com a regra de coorte antiga e a falha declarada. **Exige as coortes reais** |
-| `notebooks/03_painel.ipynb` | O painel de 13 tarefas. **Roda sem o MIMIC**, a partir dos resultados agregados |
+| `notebooks/03_painel.ipynb` | O painel de 13 tarefas, os concorrentes e a tarefa com as variáveis do YAIB. **Roda sem o MIMIC** |
 | `notebooks/04_figuras.ipynb` | As figuras do painel, gravadas em `resultados/figuras/`. **Roda sem o MIMIC** |
 | `src/sintllm.py` | Extração, métricas e avaliação usadas pelos notebooks |
 | `geracao/00_prompt_gerador.md` | Prompt de geração, congelado antes do painel |
-| `geracao/painel/<tarefa>/` | O que cada instância da LLM recebeu (`dicionario.md`) e entregou (`simulador.py`, `sint.csv`, `sinais.json`) |
+| `geracao/painel/<tarefa>/` | O que cada instância da LLM recebeu (`dicionario.md`) e entregou (`simulador.py`, `sint.csv`, `sinais.json`, e `prior.json` da elicitação do AutoElicit) |
+| `docs/01_revisao_literatura.md` | Revisão estruturada da literatura, com 50 trabalhos verificados |
 | `geracao/pancreatite/` | Idem para o piloto, com as três versões do sintético |
 | `resultados/painel/` | Métricas por braço e tamanho de amostra (só agregados) |
 | `resultados/v1_janela_com_obitos_precoces/` | Resultados da primeira versão, guardados para a comparação |
