@@ -318,9 +318,16 @@ def dicionario_yaib() -> str:
     return "\n".join(linhas)
 
 
-def carrega_tarefa(tarefa: str) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
+def pasta_geracao(tarefa: str, geracao: int = 1) -> Path:
+    """Geracao 1 (exploratoria) em geracao/painel; 2 e 3 (confirmatorias) em painel_g2 e painel_g3."""
+    if tarefa == "00_pancreatite":
+        return GERACAO / "pancreatite"
+    return GERACAO / ("painel" if geracao == 1 else f"painel_g{geracao}") / tarefa
+
+
+def carrega_tarefa(tarefa: str, geracao: int = 1) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
     """Devolve (real, sintetico, sinais de livro-texto) de uma tarefa."""
-    pasta = GERACAO / "pancreatite" if tarefa == "00_pancreatite" else GERACAO / "painel" / tarefa
+    pasta = pasta_geracao(tarefa, geracao)
     arquivo = "sint_simulador_v2.csv" if tarefa == "00_pancreatite" else "sint.csv"
     real = pd.read_csv(caminho_real(tarefa)).rename(columns={"died": "outcome"})
     sint = pd.read_csv(pasta / arquivo).rename(columns={"died": "outcome"})
@@ -422,7 +429,8 @@ BRACOS = {
     "A": "Só real",
     "T1": "Sintético + recalibração",
     "T2": "Sintético + continuação de treino",
-    "P": "Prior elicitado pela LLM (AutoElicit)",
+    "P": "Prior elicitado pela LLM (adaptado)",
+    "AE": "AutoElicit original",
     "C": "Real + cópula gaussiana do real",
 }
 TAMANHOS = [25, 50, 100, 200, 400, 800, 1600, None]  # None = todo o fold de treino
@@ -619,14 +627,16 @@ def _aumenta(rng):
 
 def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | None = None,
                   tamanhos=TAMANHOS, repeticoes: int = 5, k: int = 5, semente: int = 0,
-                  bracos=("S", "B", "A", "T1", "T2"), prior: dict | None = None) -> pd.DataFrame:
+                  bracos=("S", "B", "A", "T1", "T2"), prior: dict | None = None,
+                  ae: tuple | None = None) -> pd.DataFrame:
     """Validacao cruzada estratificada repetida; devolve uma linha por (fold, braco, n).
 
     O sintetico e fixo e fica fora do laco. Em cada fold de teste (sempre pacientes reais):
       S   escore de sinais           B   XGBoost treinado so no sintetico
       A   XGBoost so em n reais
       T1  B recalibrado em n reais   T2  B com mais arvores treinadas em n reais
-      P   prior elicitado pela LLM (PriorLLM), sem dado (n = 0) e atualizado com n reais
+      P   prior elicitado pela LLM (PriorLLM, adaptacao nossa), sem dado e atualizado com n reais
+      AE  AutoElicit original (autoelicit_original.py); `ae` = (priors, binarias)
       C   XGBoost em n reais + 2.000 pacientes de uma copula gaussiana ajustada nesses n
     Os hiperparametros de B, A, T2 e C sao escolhidos por `busca`; o fold de teste nunca participa.
     A selecao `bracos` nao altera as dobras nem as subamostras (mesma semente).
@@ -640,6 +650,10 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
         g_s, k_s = busca(Xs, ys, rng_int, ARVORES_SINT)
         booster_s = treina(Xs, ys, g_s, k_s)
     rng_cop = np.random.default_rng(semente + 2)
+    rng_ae = np.random.default_rng(semente + 3)
+    if "AE" in bracos:
+        from autoelicit_original import AutoElicit
+        novo_ae = lambda: AutoElicit(ae[0], ae[1], rng_ae)
     escore = escore_sinais(real, sint, sinais) if sinais is not None else None
 
     rng = np.random.default_rng(semente)
@@ -654,6 +668,9 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
             te, tr = np.where(fold == kf)[0], np.where(fold != kf)[0]
             dte, yte = _dm(X[te]), y[te]
             lp_te = booster_s.predict(dte, output_margin=True) if usa_sint else None
+            if "AE" in bracos:
+                linhas.append({"fold": f, "braco": "AE", "n": "0",
+                               **metricas(yte, novo_ae().fit(X[tr][:0], y[:0], X_ref=X[tr]).predict(X[te]))})
             if "P" in bracos and prior is not None:
                 linhas.append({"fold": f, "braco": "P", "n": "0",
                                **metricas(yte, PriorLLM(prior, cols).fit().predict(X[te]))})
@@ -691,6 +708,9 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                 if "P" in bracos and prior is not None:
                     linhas.append({"fold": f, "braco": "P", "n": rot,
                                    **metricas(yte, PriorLLM(prior, cols).fit(Xn, yn).predict(X[te]))})
+                if "AE" in bracos:
+                    linhas.append({"fold": f, "braco": "AE", "n": rot,
+                                   **metricas(yte, novo_ae().fit(Xn, yn).predict(X[te]))})
                 if "C" in bracos:
                     aumenta = _aumenta(rng_cop)
                     g_c, k_c = busca(Xn, yn, rng_int, ARVORES, aumenta=aumenta)
@@ -759,7 +779,13 @@ def grafico_curva(ax, r: pd.DataFrame, titulo: str) -> None:
 def acrescenta_bracos(tarefa: str, bracos=("P", "C")) -> pd.DataFrame:
     """Calcula so os bracos pedidos (mesmas dobras e subamostras) e os junta ao resultado gravado."""
     real, sint, sinais = carrega_tarefa(tarefa)
-    novo = resume(avalia_tarefa(real, sint, sinais, bracos=bracos, prior=le_prior(tarefa)))
+    ae = None
+    if "AE" in bracos:
+        from autoelicit_original import le_priors, variaveis
+        cols, _, binaria = variaveis(tarefa)
+        assert cols == [c for c in real.columns if c != "outcome"]
+        ae = (le_priors(tarefa), binaria)
+    novo = resume(avalia_tarefa(real, sint, sinais, bracos=bracos, prior=le_prior(tarefa), ae=ae))
     pasta = RESULTADOS / ("pancreatite" if tarefa == "00_pancreatite" else "painel")
     antigo = pd.read_csv(pasta / f"{tarefa}.csv", dtype={"n": str})
     meta = antigo.iloc[0][["n_real", "eventos", "taxa_real", "taxa_sint", "falt_real", "falt_sint"]]
@@ -778,6 +804,28 @@ def carrega_resultados(tarefas=None) -> pd.DataFrame:
     return pd.concat([pd.read_csv(a, dtype={"n": str}) for a in arqs], ignore_index=True)
 
 
+CONFIRMATORIO = RESULTADOS / "confirmatorio"
+
+
+def confirma(tarefa: str, geracao: int, bracos: tuple) -> pd.DataFrame:
+    """Rodada confirmatoria (docs/02_plano_confirmatorio.md): grava as metricas POR DOBRA,
+    para os testes pareados. Mesmas dobras e subamostras de sempre (semente 0)."""
+    real, sint, sinais = carrega_tarefa(tarefa, geracao)
+    ae = None
+    if "AE" in bracos:
+        from autoelicit_original import le_priors, variaveis
+        cols, _, binaria = variaveis(tarefa)
+        assert cols == [c for c in real.columns if c != "outcome"]
+        ae = (le_priors(tarefa), binaria)
+    por_fold = avalia_tarefa(real, sint, sinais, bracos=bracos, prior=le_prior(tarefa), ae=ae)
+    por_fold.insert(0, "geracao", geracao)
+    por_fold.insert(0, "tarefa", tarefa)
+    pasta = CONFIRMATORIO / f"g{geracao}"
+    pasta.mkdir(parents=True, exist_ok=True)
+    por_fold.to_csv(pasta / f"{tarefa}__{'_'.join(bracos)}.csv", index=False)
+    return por_fold
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "extrai_yaib":
         print(extrai_yaib().to_string())
@@ -786,6 +834,9 @@ if __name__ == "__main__":
     elif sys.argv[1] == "acrescenta":
         acrescenta_bracos(sys.argv[2], tuple(sys.argv[3].split(",")) if len(sys.argv) > 3 else ("P", "C"))
         print(sys.argv[2], "ok")
+    elif sys.argv[1] == "confirma":
+        confirma(sys.argv[2], int(sys.argv[3]), tuple(sys.argv[4].split(",")))
+        print(sys.argv[2], "g" + sys.argv[3], sys.argv[4], "ok")
     elif sys.argv[1] == "avalia":
         avalia_e_grava(sys.argv[2])
         print(sys.argv[2], "ok")
