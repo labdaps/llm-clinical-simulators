@@ -119,6 +119,37 @@ subagentes não seria fiel ao protocolo dos autores. Por isso:
   **descritiva**, sem hipótese direcional: as LLMs diferem (GPT/Llama/Qwen/DeepSeek do lado
   deles, Claude do nosso), e isso vai declarado.
 
+**D2a (17/10/2026): protocolo da comparação no benchmark do AutoElicit**, fixado antes de
+gerar os simuladores dessas bases.
+
+- **Código e dados dos autores**, commit `568bdc9` do repositório
+  `alexcapstick/llm-elicited-priors`, cópia em `05_Dados_e_Modelos/AutoElicit_benchmark/src`:
+  carregadores (`llm_elicited_priors/datasets.py`), partições e subamostras exatamente como em
+  `llm_prior_vs_no_prior.py` (semente 2; `StratifiedShuffleSplit`, 10 partições, teste de 50%;
+  n vistos 2, 5, 10, 20, 30, 40, 50 por `sklearn.utils.resample` estratificado).
+- **Bases:** câncer de mama e doença cardíaca (primárias); hipotireoidismo (secundária, ver
+  abaixo). A ITU em demência (privada) e as bases de regressão ficam de fora.
+- **Comparadores:** os resultados publicados pelos autores para cada LLM e para a regressão não
+  informativa (`results/elicitation/*`), por partição e por n: AUC (`average_auc`) e acurácia
+  (`average_accuracy`).
+- **Nossos braços:** B (XGBoost só no sintético, n = 0, hiperparâmetros por validação interna
+  no sintético); T2 (continuação de treino nos n vistos); T1 (recalibração nos n vistos);
+  A (XGBoost só nos n vistos). Quando os n vistos têm menos de 3 casos de alguma classe, a
+  validação interna é impossível: T2 e T1 ficam iguais a B, e A usa os hiperparâmetros fixos
+  (`PARAMS`, 50 árvores).
+- **Métricas:** AUC sobre a probabilidade prevista (como eles, que usam a média da preditiva) e
+  acurácia com limiar 0,5.
+- **Resumo:** média nas 10 partições; diferença pareada por partição contra cada comparador,
+  com IC 95% pela t corrigida de Nadeau e Bengio (razão teste/treino = 1). Descritivo.
+- **Hipotireoidismo:** os exames estão na escala reescalada do arquivo `ann-train` do UCI, sem
+  fator documentado; um simulador em unidades clínicas não é comparável a ela. Nessa base, e
+  só nela, cada variável é padronizada (z) separadamente: no sintético, com a média e o
+  desvio do próprio sintético; no real, com a média e o desvio das 75 linhas de treino da
+  partição, **sem o rótulo**. É informação que o AutoElicit não usa (ele padroniza só com os n
+  vistos); por isso a base é secundária e nenhuma conclusão depende dela.
+- **Memória da LLM:** as três bases são públicas e muito citadas; tanto a nossa LLM quanto as
+  deles podem tê-las visto. Declarado como limitação comum aos dois métodos.
+
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
 listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de

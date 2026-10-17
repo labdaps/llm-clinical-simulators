@@ -820,6 +820,7 @@ def confirma(tarefa: str, geracao: int, bracos: tuple) -> pd.DataFrame:
     por_fold = avalia_tarefa(real, sint, sinais, bracos=bracos, prior=le_prior(tarefa), ae=ae)
     por_fold.insert(0, "geracao", geracao)
     por_fold.insert(0, "tarefa", tarefa)
+    por_fold["fonte_real"] = REAL.name  # rastreabilidade: qual extracao (versao do MIMIC) foi usada
     pasta = CONFIRMATORIO / f"g{geracao}"
     pasta.mkdir(parents=True, exist_ok=True)
     por_fold.to_csv(pasta / f"{tarefa}__{'_'.join(bracos)}.csv", index=False)
