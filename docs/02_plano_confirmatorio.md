@@ -92,4 +92,38 @@ artigo, para conferir a reprodução do AUROC publicado (0,877). Critério: dife
 
 ## 8. Desvios
 
-Nenhum até agora.
+Todos registrados antes de existir qualquer resultado confirmatório. A primeira tentativa de
+avaliação por dobra (geração 1, MIMIC-IV 3.1) foi interrompida em 16/10 sem gravar nenhum
+arquivo em `resultados/confirmatorio/`.
+
+**D1 (17/10/2026): versão do MIMIC-IV.** As coortes passam a ser extraídas do MIMIC-IV
+**2.2**, a versão usada no artigo do YAIB, em vez da 3.1. Motivo: comparabilidade direta com o
+benchmark. Mesmo código de extração (`sintllm.extrai`, `extrai_yaib`), só muda a fonte. Os
+números exploratórios da geração 1 no 3.1 continuam no README como exploratórios.
+
+**D2 (17/10/2026): AutoElicit.** O AutoElicit original exige chamar a LLM pela API com o papel
+de sistema exato e temperatura 0,1. Não há acesso de API neste estudo (os simuladores foram
+escritos por subagentes do Claude Code, que não permitem fixar temperatura). Rodá-lo pelos
+subagentes não seria fiel ao protocolo dos autores. Por isso:
+
+- H6 (AE no MIMIC) fica **não executada**; o código (`src/autoelicit_original.py`) está pronto
+  e validado, e a hipótese será testada se houver acesso de API.
+- A comparação com o AutoElicit passa a ser feita **no benchmark do próprio AutoElicit**: as
+  bases de classificação do artigo com dado público (câncer de mama, doença cardíaca,
+  hipotireoidismo), as mesmas 10 partições (`StratifiedShuffleSplit`, teste de 50%, semente
+  do repositório), os mesmos pacientes vistos (n = 2, 5, 10, 20, 30, 40, 50) e os resultados
+  **publicados** pelos autores para cada LLM (arquivos `results/elicitation/*` do repositório
+  deles), além da regressão não informativa deles. Do nosso lado, uma instância nova do
+  Claude Opus 5.5 escreve um simulador para cada base, com o mesmo prompt do painel adaptado
+  só no que a base exige (sem faltantes e sem janela de UTI), sem ver dado. Comparação
+  **descritiva**, sem hipótese direcional: as LLMs diferem (GPT/Llama/Qwen/DeepSeek do lado
+  deles, Claude do nosso), e isso vai declarado.
+
+**D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
+gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
+listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de
+paciente nem resultados. Os arquivos com resultados do dado real foram retirados dessa pasta
+em 16/10. As instâncias relançadas a partir de então recebem, além do `tarefa.md`, a instrução
+de manter todo arquivo dentro da própria pasta. Sete instâncias da geração 3 caíram por falha
+de comunicação com a API; os arquivos parciais foram apagados e cada uma foi relançada do zero.
+A auditoria das transcrições está em `geracao/auditoria.md`.
