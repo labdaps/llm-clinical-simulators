@@ -14,7 +14,9 @@ publicados). O mesmo pipeline roda em 7 tarefas de dados públicos brasileiros
 exploratória (geração 1, MIMIC-IV 3.1).
 
 **Próximo passo bloqueante:** nenhum para os manuscritos (falta preencher autores). O YAIB
-oficial no MIMIC-IV 2.2 está rodando no WSL e entra como material suplementar.
+oficial no MIMIC-IV 2.2 não coube nesta máquina (a importação do chartevents precisa de dezenas
+de GB de disco temporário); o paper usa a extração própria das 52 variáveis no 2.2 e o pipeline
+oficial rodado no 3.1.
 
 ## A ideia em um parágrafo
 
