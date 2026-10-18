@@ -1,0 +1,11 @@
+hipotese,geracao,metrica,comparacao,k,dif,li,ls,tarefas_a_favor,passa,veredito
+H1,1,auroc,B(0) - A(50),7,0.1282,0.0982,0.1581,7,True,confirmada
+H2,1,auroc,T2(50) - A(50),7,0.1088,0.0845,0.1332,7,True,confirmada
+H3,1,auroc,T2(todos) - A(todos),7,-0.0005,-0.0016,0.0006,2,True,confirmada
+H4,1,auroc,T2(50) - C(50),7,0.1019,0.0751,0.1286,7,True,confirmada
+H5,1,brier,T1(50) - A(50),7,-0.0128,-0.0206,-0.005,0,True,confirmada
+H1,2,auroc,B(0) - A(50),7,0.1274,0.0954,0.1594,7,True,confirmada
+H2,2,auroc,T2(50) - A(50),7,0.107,0.0786,0.1354,7,True,confirmada
+H3,2,auroc,T2(todos) - A(todos),7,-0.0001,-0.001,0.0009,4,True,confirmada
+H4,2,auroc,T2(50) - C(50),7,0.1,0.0731,0.1269,7,True,confirmada
+H5,2,brier,T1(50) - A(50),7,-0.0135,-0.0224,-0.0046,0,True,confirmada

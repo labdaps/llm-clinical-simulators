@@ -1,0 +1,8 @@
+tarefa,S,B,A_50,T2_50,C_50,A_todos,T2_todos,equivalentes
+sivep_covid_obito,0.686,0.768,0.668,0.758,0.652,0.785,0.784,todos
+sivep_covid_obito_pediatrico,0.709,0.731,0.624,0.714,0.62,0.803,0.802,800
+sivep_influenza_obito_2024,0.71,0.788,0.706,0.766,0.706,0.826,0.824,800
+sinasc_baixo_peso,0.668,0.725,0.545,0.701,0.595,0.737,0.737,todos
+sih_obito_idoso_cardiovascular,0.615,0.697,0.564,0.678,0.596,0.71,0.71,todos
+sinan_tb_abandono,0.658,0.688,0.562,0.67,0.573,0.704,0.704,todos
+sinan_lv_obito,0.716,0.768,0.606,0.736,0.581,0.8,0.802,1600

@@ -1,0 +1,18 @@
+{
+  "idade": 1,
+  "sexo_masc": 0,
+  "raca": 0,
+  "regiao": 0,
+  "febre": 0,
+  "fraqueza": 1,
+  "edema": 1,
+  "emagrecimento": 1,
+  "tosse_diarreia": 1,
+  "palidez": 1,
+  "esplenomegalia": 0,
+  "quadro_infeccioso": 1,
+  "hemorragia": 1,
+  "hepatomegalia": 0,
+  "ictericia": 1,
+  "coinfeccao_hiv": 1
+}

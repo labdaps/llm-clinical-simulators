@@ -44,7 +44,9 @@ def roda(tarefa: str, geracao: int) -> pd.DataFrame:
     sint = pd.read_csv(pasta / "sint.csv")
     cols = [c for c in real.columns if c != "outcome"]
     sinais = pd.Series(json.loads((pasta / "sinais.json").read_text()))[cols].astype(float)
-    por_fold = sl.avalia_tarefa(real, sint[cols + ["outcome"]], sinais, bracos=("S", "B", "A", "T1", "T2", "C"))
+    # A e C nao dependem do simulador: rodam so na geracao 1 (mesmas dobras e subamostras)
+    bracos = ("S", "B", "A", "T1", "T2", "C") if geracao == 1 else ("S", "B", "T1", "T2")
+    por_fold = sl.avalia_tarefa(real, sint[cols + ["outcome"]], sinais, bracos=bracos)
     por_fold.insert(0, "geracao", geracao)
     por_fold.insert(0, "tarefa", tarefa)
     por_fold["n_coorte"] = len(real)

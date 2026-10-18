@@ -1,0 +1,12 @@
+{
+  "age": 1,
+  "sex (1 = male, 0 = female)": 1,
+  "resting blood pressure (on admission to the hospital)": 1,
+  "serum cholestoral in mg/dl": 1,
+  "fasting blood sugar > 120 mg/dl (1 = true, 0 = false)": 1,
+  "resting electrocardiographic results (1 = abnormal, 0 = normal)": 1,
+  "maximum heart rate achieved": -1,
+  "exercise induced angina": 1,
+  "ST depression induced by exercise relative to rest": 1,
+  "number of major vessels (0 - 3) colored by flourosopy": 1
+}
