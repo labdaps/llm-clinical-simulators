@@ -6,7 +6,7 @@
 
 # Does an LLM's clinical knowledge transfer to Brazilian public health data? Knowledge-only simulators for prediction on SUS information systems
 
-**Authors:** Victor Marchetti and collaborators *(to be completed)*
+**Authors:** Victor Marchetti
 
 ## Abstract
 

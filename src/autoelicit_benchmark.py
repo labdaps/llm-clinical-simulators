@@ -98,13 +98,26 @@ def roda_base(base: str) -> pd.DataFrame:
 
 def publicados(base: str) -> pd.DataFrame:
     """AUC e acuracia publicadas pelos autores, por modelo, particao e n."""
+    import zipfile
     linhas = []
-    for d in sorted((AE / "src" / "results" / "elicitation").iterdir()):
+    pasta = AE / "src" / "results" / "elicitation"
+    zf = None if pasta.exists() else zipfile.ZipFile(AE / "src" / "results_elicitation.zip")
+    modelos = (sorted(p.name for p in pasta.iterdir()) if zf is None else
+               sorted({n.split("/")[2] for n in zf.namelist() if n.count("/") == 3}))
+    for modelo in modelos:
         for ns in range(N_SPLITS):
-            arq = d / f"prior_no_prior_results_{base}_{ns}.json"
-            if not arq.exists():
-                continue
-            r = json.loads(arq.read_text())[base][str(ns)]
+            nome = f"results/elicitation/{modelo}/prior_no_prior_results_{base}_{ns}.json"
+            if zf is None:
+                arq = pasta / modelo / nome.split("/")[-1]
+                if not arq.exists():
+                    continue
+                texto = arq.read_text()
+            else:
+                if nome not in zf.namelist():
+                    continue
+                texto = zf.read(nome).decode()
+            d = type("M", (), {"name": modelo})
+            r = json.loads(texto)[base][str(ns)]
             for nps, v in r.items():
                 for chave, m in v.items():
                     linhas.append({"base": base, "split": ns, "n": int(nps), "modelo": d.name,

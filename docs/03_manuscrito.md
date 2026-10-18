@@ -7,7 +7,7 @@
 
 # How many patients is a language model's clinical knowledge worth? Knowledge-only simulators written by an LLM for tabular ICU prediction
 
-**Authors:** Victor Marchetti and collaborators *(to be completed)*
+**Authors:** Victor Marchetti
 
 ## Abstract
 
@@ -391,7 +391,7 @@ References marked † were not part of the verified literature review
 12. Johnson AEW, Bulgarelli L, Shen L, et al. MIMIC-IV, a freely accessible electronic health record dataset. *Sci Data* 2023;10:1. †
 13. Nadeau C, Bengio Y. Inference for the generalization error. *Mach Learn* 2003;52:239–281. †
 14. Rezaeimanesh S, Thind K, Siddiqui F, Ghassemi MM. What language models know but don't say: non-generative prior extraction for generalization. arXiv:2601.17609, 2026.
-15. Rockenschaub P, et al. (2023), cohort rules of the ICU mortality task. † *(full reference to be completed)*
+15. Rockenschaub P, et al. From single-hospital to multi-centre applications: enhancing the generalisability of deep learning models for adverse event prediction in the ICU. arXiv:2303.15354, 2023.
 16. Seedat N, Huynh N, van Breugel B, van der Schaar M. Curated LLM: synergy of LLMs and data curation for tabular augmentation in low-data regimes. *Proc ICML* 2024; PMLR 235:44060–44092.
 17. Sharafoddini A, Dubin JA, Maslove DM, Lee J. A new insight into missing data in intensive care unit patient profiles: observational study. *JMIR Med Inform* 2019;7(1):e11605. †
 18. Törnqvist M, Zucker J-D, Fauvel T, et al. A text-to-tabular approach to generate synthetic patient data using LLMs. *IEEE ICHI* 2025; arXiv:2412.05153.
