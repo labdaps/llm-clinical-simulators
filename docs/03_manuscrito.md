@@ -16,15 +16,15 @@ and a cohort description, can write a data-generating simulator whose synthetic 
 a tabular model that predicts outcomes in real intensive care unit (ICU) patients, and whether
 pre-training on these patients improves models trained on few real patients.
 
-**Materials and methods.** For 14 prediction tasks built on MIMIC-IV with the cohort rules of
+**Materials and methods.** For 14 prediction tasks built on MIMIC-IV 2.2 with the cohort rules of
 an established ICU benchmark (YAIB), separate instances of Claude Opus 5.5 wrote Python
 simulators with latent clinical state, correlated laboratory values, the outcome, and a
 test-ordering model that decides which laboratory tests are missing. No real record was
 shown to the model. Gradient-boosted trees trained on 20,000 simulated patients were
 evaluated on real patients alone (synthetic-only), after recalibration, and after continued
 training on *n* = 25 to all real patients, against models trained on real patients only, a
-Gaussian-copula generator fitted to the same real patients, and AutoElicit, an LLM prior-
-elicitation method. Hypotheses, tests and decision rules were frozen before two new,
+Gaussian-copula generator fitted to the same real patients, and, on AutoElicit’s own benchmark
+datasets and splits, against the published results of that LLM prior-elicitation method. Hypotheses, tests and decision rules were frozen before two new,
 independent generations of every simulator were produced and evaluated.
 
 **Results.** All five testable pre-specified hypotheses held in both confirmatory generations.
@@ -211,9 +211,10 @@ registered as deviations D2 and D2a before any result was seen.
 
 ### 2.6 External benchmark check
 
-To verify the cohort, the official YAIB pipeline (ricu-based extraction and LightGBM with
-hyperparameter tuning) was run on MIMIC-IV 2.2, the version used in the YAIB publication, and
-our own extraction of task 14 was compared with the published AUROC.
+To verify the cohort, the YAIB mortality task was rebuilt with its 48 dynamic and 4 static
+variables (task 14, one value per variable over the first 24 hours) and a real-only model was
+compared with the AUROC published by YAIB on MIMIC-IV 2.2. The official YAIB pipeline (ricu-based
+extraction, LightGBM with hyperparameter search) was also run on MIMIC-IV 3.1 during development.
 
 ### 2.7 Data protection
 
@@ -318,7 +319,10 @@ heart disease patients lowered the AUROC (0.846 at n = 20); recalibration did no
 ### 3.7 External benchmark check
 
 Our extraction of the YAIB mortality task with its 52 variables on MIMIC-IV 2.2 gave a real-data
-AUROC of 0.875 with all patients, against 0.877 published by YAIB. RESULTADO_YAIB_OFICIAL
+AUROC of 0.875 with all patients, against 0.877 published by YAIB. The official YAIB pipeline, run on MIMIC-IV 3.1
+(64,641 stays, 9.3% ICU mortality), gave cross-validated AUROCs of 0.872–0.875 in its
+hyperparameter-search rounds; its final evaluation was not completed. Both agree with the
+published value within 0.005.
 
 ## 4. Discussion
 
