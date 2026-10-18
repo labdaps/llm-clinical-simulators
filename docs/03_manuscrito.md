@@ -363,10 +363,10 @@ retrained on the first few dozen patients, and it does not hurt when abundant da
 
 ## Figures
 
-- **Figure 1.** AUROC by number of real patients, per task ().
-- **Figure 2.** Pre-specified hypotheses, paired differences per task with Nadeau–Bengio 95% CI, generations 2 and 3 (, ).
-- **Figure 3.** Simulator-only AUROC by task and generation ().
-- **Figure 4.** Comparison with AutoElicit on its own benchmark ().
+- **Figure 1.** AUROC by number of real patients, per task (`resultados/figuras/paper_curvas.png`).
+- **Figure 2.** Pre-specified hypotheses: paired differences per task with Nadeau–Bengio 95% CI, generations 2 and 3 (`paper_hipoteses_g2.png`, `paper_hipoteses_g3.png`).
+- **Figure 3.** Simulator-only AUROC by task and generation (`paper_geracoes.png`).
+- **Figure 4.** Comparison with AutoElicit on its own benchmark (`paper_autoelicit_benchmark.png`).
 
 ## References
 

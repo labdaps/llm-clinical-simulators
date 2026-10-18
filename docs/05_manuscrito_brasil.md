@@ -181,8 +181,8 @@ intensive care result in a setting where labelled data are often scarce.
 
 ## Figures
 
-- **Figure 1.** AUROC by number of real records, per task and generation ().
-- **Figure 2.** Pre-specified hypotheses, paired differences per task, generations 1 and 2 ().
+- **Figure 1.** AUROC by number of real records, per task and generation (`resultados/figuras/brasil_curvas.png`).
+- **Figure 2.** Pre-specified hypotheses: paired differences per task, generations 1 and 2 (`brasil_hipoteses.png`).
 
 ## References
 
