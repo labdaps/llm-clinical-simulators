@@ -4,7 +4,7 @@ Dados sintéticos gerados só com o conhecimento clínico de uma LLM treinam um 
 E pré-treinar no sintético para depois transferir a poucos pacientes reais ganha de treinar
 só nos reais?
 
-**Status (17/10/2026):** rodada confirmatória em andamento. Plano congelado antes dos dados
+**Status (17/10/2026):** rodada confirmatória concluída; H1 a H5 confirmadas no MIMIC-IV 2.2 (gerações 2 e 3) e nas 7 tarefas brasileiras (gerações 1 e 2). Plano congelado antes dos dados
 novos (`docs/02_plano_confirmatorio.md`): MIMIC-IV **2.2** (a versão do YAIB), gerações 2 e 3
 dos simuladores escritas por instâncias novas, testes pareados por dobra. A comparação com o
 AutoElicit foi feita no benchmark dos próprios autores (bases, partições e resultados
@@ -13,8 +13,8 @@ publicados). O mesmo pipeline roda em 7 tarefas de dados públicos brasileiros
 `docs/05_manuscrito_brasil.md` (Brasil). Os números das tabelas abaixo são da fase
 exploratória (geração 1, MIMIC-IV 3.1).
 
-**Próximo passo bloqueante:** terminar a avaliação confirmatória (fila em execução) e rodar o
-YAIB oficial no MIMIC-IV 2.2.
+**Próximo passo bloqueante:** nenhum para os manuscritos (falta preencher autores). O YAIB
+oficial no MIMIC-IV 2.2 está rodando no WSL e entra como material suplementar.
 
 ## A ideia em um parágrafo
 
