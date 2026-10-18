@@ -1,0 +1,23 @@
+{
+  "age at admission": {"mean": 0.45, "std": 0.2},
+  "sex (1 = male, 0 = female)": {"mean": 0.0, "std": 0.3},
+  "highest white blood cell count": {"mean": 0.3, "std": 0.25},
+  "lowest hematocrit": {"mean": -0.2, "std": 0.25},
+  "lowest platelet count": {"mean": -0.35, "std": 0.25},
+  "highest blood urea nitrogen": {"mean": 0.2, "std": 0.25},
+  "highest serum creatinine": {"mean": 0.3, "std": 0.25},
+  "highest serum glucose": {"mean": 0.15, "std": 0.25},
+  "lowest total serum calcium": {"mean": -0.25, "std": 0.25},
+  "lowest serum sodium": {"mean": -0.2, "std": 0.25},
+  "highest serum potassium": {"mean": 0.2, "std": 0.25},
+  "lowest serum bicarbonate": {"mean": -0.35, "std": 0.2},
+  "highest anion gap": {"mean": 0.4, "std": 0.2},
+  "highest blood lactate": {"mean": 0.7, "std": 0.2},
+  "highest aspartate aminotransferase": {"mean": 0.35, "std": 0.25},
+  "highest alanine aminotransferase": {"mean": 0.1, "std": 0.3},
+  "highest total bilirubin": {"mean": 0.5, "std": 0.2},
+  "lowest serum albumin": {"mean": -0.5, "std": 0.2},
+  "highest lactate dehydrogenase": {"mean": 0.3, "std": 0.25},
+  "highest INR": {"mean": 0.55, "std": 0.2},
+  "highest serum lipase": {"mean": 0.05, "std": 0.3}
+}

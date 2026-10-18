@@ -160,7 +160,10 @@ Dirichlet(1), a padronização e imputação do original e o NUTS validado. Muda
 (a padrão dos subagentes, não 0,1) e **10 pares de prompts por tarefa** (a diagonal da grade
 10 × 10) em vez de 100. Tamanhos avaliados: n = 0, 50 e todos, nas mesmas dobras. H6 é testada
 com a regra original; o resultado é rotulado "AutoElicit, cliente aproximado" e a comparação fiel
-continua sendo a do benchmark dos autores (D2a).
+continua sendo a do benchmark dos autores (D2a). Distribuição das chamadas: uma instância por
+reformulação de tarefa (2 chamadas cada) e, para a elicitação, 10 instâncias, a instância *i*
+respondendo ao par *i* de todas as 14 tarefas; assim as 10 respostas de uma mesma tarefa vêm de
+10 instâncias distintas.
 
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas

@@ -434,6 +434,7 @@ BRACOS = {
     "C": "Real + cópula gaussiana do real",
 }
 TAMANHOS = [25, 50, 100, 200, 400, 800, 1600, None]  # None = todo o fold de treino
+AE_TAMANHOS = {"50", "todos"}  # AutoElicit no MIMIC: n = 0, 50 e todos (desvio D4)
 
 # Hiperparametros fixos: usados so no notebook 02, para comparar as versoes do sintetico.
 PARAMS = {"objective": "binary:logistic", "eta": 0.05, "max_depth": 3, "min_child_weight": 1,
@@ -708,7 +709,7 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                 if "P" in bracos and prior is not None:
                     linhas.append({"fold": f, "braco": "P", "n": rot,
                                    **metricas(yte, PriorLLM(prior, cols).fit(Xn, yn).predict(X[te]))})
-                if "AE" in bracos:
+                if "AE" in bracos and rot in AE_TAMANHOS:
                     linhas.append({"fold": f, "braco": "AE", "n": rot,
                                    **metricas(yte, novo_ae().fit(Xn, yn).predict(X[te]))})
                 if "C" in bracos:

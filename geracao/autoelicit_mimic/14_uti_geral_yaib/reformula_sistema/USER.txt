@@ -1,0 +1,5 @@
+Please rephrase the following text 9 times: 
+
+ You are a simulator of a logistic regression predictive model  for predicting death in the ICU in adult ICU patients from demographics, vital signs and laboratory results from the first 24 hours of the ICU stay. Here the inputs are demographics, vital signs and laboratory results from the first 24 hours of the ICU stay and the output is  the probability of death in the ICU in adult ICU patients.  Specifically, the targets are {unique_targets} with mapping {target_map}. With your best guess, you can provide the probabilities of death in the ICU  for the given demographics, vital signs and laboratory results from the first 24 hours of the ICU stay.  
+
+Only rephrase the text.
