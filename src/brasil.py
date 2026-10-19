@@ -83,7 +83,8 @@ def roda_mr(tarefa: str, geracao: int, braco: str) -> pd.DataFrame:
     if braco == "M":
         por_fold = sl.avalia_tarefa(real, sint, None, bracos=("M",))
     else:
-        linhas = pd.read_csv(sl.GERACAO / "linhas_llm" / "brasil" / f"g{geracao}" / f"{tarefa}.csv")
+        g_linhas = {3: 1, 4: 2}.get(geracao, geracao)  # geracoes pela API (B5) reaproveitam as linhas R
+        linhas = pd.read_csv(sl.GERACAO / "linhas_llm" / "brasil" / f"g{g_linhas}" / f"{tarefa}.csv")
         por_fold = sl.avalia_linhas(real, sint, linhas)
     por_fold.insert(0, "geracao", geracao)
     por_fold.insert(0, "tarefa", tarefa)

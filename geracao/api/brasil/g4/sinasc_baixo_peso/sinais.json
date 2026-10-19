@@ -1,0 +1,14 @@
+{
+ "idade_mae": 0,
+ "estado_civil": 0,
+ "escolaridade": -1,
+ "raca": 0,
+ "qtdfilvivo": -1,
+ "qtdfilmort": 1,
+ "qtdgestant": 0,
+ "qtdpartnor": -1,
+ "qtdpartces": 0,
+ "gravidez_multipla": 1,
+ "consultas_prenatal": -1,
+ "mes_inicio_prenatal": 1
+}

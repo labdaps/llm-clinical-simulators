@@ -898,7 +898,9 @@ def confirma_mn(tarefa: str, geracao: int, so_folds: set | None = None) -> pd.Da
 
 def confirma_linhas(tarefa: str, geracao: int) -> pd.DataFrame:
     real, sint, _ = carrega_tarefa(tarefa, geracao)
-    linhas = pd.read_csv(GERACAO / "linhas_llm" / "mimic" / f"g{geracao}" / f"{tarefa}.csv")
+    # geracoes pela API (D8) reaproveitam as linhas R ja escritas: g4 <- g2, g5 <- g3
+    g_linhas = {4: 2, 5: 3}.get(geracao, geracao)
+    linhas = pd.read_csv(GERACAO / "linhas_llm" / "mimic" / f"g{g_linhas}" / f"{tarefa}.csv")
     por_fold = avalia_linhas(real, sint, linhas)
     por_fold.insert(0, "geracao", geracao)
     por_fold.insert(0, "tarefa", tarefa)

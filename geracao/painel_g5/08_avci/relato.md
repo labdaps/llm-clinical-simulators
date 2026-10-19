@@ -1,0 +1,13 @@
+Latent structure: age (mean about 68 years, SD 14.5) and sex (women slightly older). There are four stroke subtypes: minor/moderate post-thrombolysis monitoring 38%, large-vessel/large hemispheric infarct 34%, posterior circulation/brainstem 13%, and stroke complicated by medical illness 15%. Each patient has two continuous latent severities: neurological (an NIHSS proxy) and systemic, the latter partly driven by the neurological one. Comorbidity flags are diabetes, CKD (rising with age), atrial fibrillation with warfarin in about a quarter of AF patients, liver disease, and frailty. Infection/aspiration is driven by stroke severity and the complicated subtype. Shock/hypoperfusion is driven by systemic severity and infection.
+
+Labs: these are lognormal for the right-skewed analytes (WBC, BUN, creatinine, glucose, lactate, AST, ALT, bilirubin, LDH, lipase, INR) and normal with clipping for the others, all within physiological bounds. Correlations are carried through shared latents and explicit links: BUN follows creatinine; potassium rises and bicarbonate falls with creatinine and lactate; the anion gap rises with lactate, creatinine and albumin; calcium tracks albumin; ALT and LDH track AST; glucose rises with diabetes and stress; INR is about 2 on warfarin; hyponatremia occurs as a 5% tail.
+
+Outcome: in-hospital death is a logistic function of neurological severity (strongest), age, systemic severity, infection, shock, posterior subtype, and an interaction between age 80+ and a large stroke (reflecting withdrawal of care). Lab terms are BUN, glucose, WBC, lactate, low albumin, INR above 1.5 (hemorrhagic transformation), hyponatremia, low bicarbonate, low hematocrit and AST. The intercept is calibrated by bisection so the expected mortality is about 15%.
+
+Test ordering (separate random stream):
+- CBC and BMP are near-universal panels (about 98.5%) that go missing as blocks; the anion gap requires sodium and bicarbonate.
+- Calcium is about 88% and is more likely in sicker patients.
+- INR is about 70%, higher with warfarin, liver disease and large-vessel stroke.
+- Lactate is about 30-40% and is strongly driven by sickness, shock and infection.
+- The LFT panel (AST, ALT, bilirubin together) is about 40%, driven by sickness and liver disease. Albumin is mostly drawn with the LFTs.
+- LDH and lipase are rare (about 8-12%), ordered on suspicion, and more likely when LFTs were drawn and the patient is sicker.

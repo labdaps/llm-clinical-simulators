@@ -244,14 +244,16 @@ def envia(rodada: int):
     for base, g, t, origem, _ in CONJUNTOS:
         dest = pasta(base, g, t)
         if rodada == 0:
-            if (dest / "pedido.json").exists():
+            if (dest / "respostas.jsonl").exists():
                 continue
             msgs = [{"role": "user", "content": pedido(origem)}]
             (dest / "pedido.json").write_text(json.dumps({"modelo": MODELO, "max_tokens": MAX_TOKENS, "effort": ESFORCO,
                                                           "messages": msgs}, ensure_ascii=False, indent=1), encoding="utf-8")
         elif _estado(dest) != "falhou_validacao":
             continue
-        reqs.append({"custom_id": _cid(base, g, t), "params": params(_conversa(dest), colunas(origem))})
+        else:
+            msgs = _conversa(dest)
+        reqs.append({"custom_id": _cid(base, g, t), "params": params(msgs, colunas(origem))})
     if not reqs:
         print("nada a enviar")
         return
@@ -288,10 +290,10 @@ def coleta(rodada: int):
             with open(dest / "respostas.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps(reg, ensure_ascii=False) + "\n")
             n_corr = rodada
-            estado = ("valido" if not erros else
+            est = ("valido" if not erros else
                       "falhou_validacao" if n_corr < MAX_CORRECOES else "falha_final")
-            info = {"estado": estado, "rodadas": rodada + 1, "erros": erros}
-            if estado == "valido":
+            info = {"estado": est, "rodadas": rodada + 1, "erros": erros}
+            if est == "valido":
                 info["sha256_sint"] = _sha(dest / "sint.csv")
             (dest / "validacao.json").write_text(json.dumps(info, ensure_ascii=False, indent=1))
         else:
