@@ -73,6 +73,7 @@ HIPOTESES = [
     ("H6", ("B", "0"), ("AE", "0"), "brier", TODAS, lambda r: r["ls"] < 0),
     # acrescentadas depois de H1-H5 (desvio D6)
     ("H7", ("M", "todos"), ("A", "todos"), "auroc", DOENCAS, lambda r: r["li"] > 0),
+    ("H7b", ("M100k", "todos"), ("M20k", "todos"), "auroc", DOENCAS, lambda r: r["li"] > 0),  # desvio D7
     ("H8", ("B_R", "0"), ("R", "0"), "auroc", DOENCAS, lambda r: r["li"] > 0),
 ]
 

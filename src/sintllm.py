@@ -638,7 +638,8 @@ def _aumenta(rng):
 def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | None = None,
                   tamanhos=TAMANHOS, repeticoes: int = 5, k: int = 5, semente: int = 0,
                   bracos=("S", "B", "A", "T1", "T2"), prior: dict | None = None,
-                  ae: tuple | None = None, so_folds: set | None = None) -> pd.DataFrame:
+                  ae: tuple | None = None, so_folds: set | None = None,
+                  pools: dict | None = None) -> pd.DataFrame:
     """Validacao cruzada estratificada repetida; devolve uma linha por (fold, braco, n).
 
     O sintetico e fixo e fica fora do laco. Em cada fold de teste (sempre pacientes reais):
@@ -649,6 +650,8 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
       AE  AutoElicit original (autoelicit_original.py); `ae` = (priors, binarias)
       C   XGBoost em n reais + 2.000 pacientes de uma copula gaussiana ajustada nesses n
       M   XGBoost em todos os reais + o mesmo numero de pacientes do simulador (H7)
+      M20k, M50k, M100k  todos os reais + 20.000/50.000/100.000 do simulador, sem peso, com os
+          hiperparametros de B (H7b, desvio D7); `pools` = {rotulo: DataFrame sintetico}
     Os hiperparametros de B, A, T2 e C sao escolhidos por `busca`; o fold de teste nunca participa.
     A selecao `bracos` nao altera as dobras nem as subamostras (mesma semente).
     """
@@ -656,7 +659,8 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
     Xs, ys = sint[cols].to_numpy(float), sint["outcome"].to_numpy()
     X, y = real[cols].to_numpy(float), real["outcome"].to_numpy()
     rng_int = np.random.default_rng(semente + 1)  # so para as divisoes da validacao interna
-    usa_sint = bool({"B", "T1", "T2"} & set(bracos))
+    pools = {r: (p[cols].to_numpy(float), p["outcome"].to_numpy()) for r, p in (pools or {}).items() if r in bracos}
+    usa_sint = bool({"B", "T1", "T2"} & set(bracos)) or bool(pools)
     if usa_sint:
         g_s, k_s = busca(Xs, ys, rng_int, ARVORES_SINT)
         booster_s = treina(Xs, ys, g_s, k_s)
@@ -735,6 +739,11 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                 if "AE" in bracos and rot in AE_TAMANHOS:
                     linhas.append({"fold": f, "braco": "AE", "n": rot,
                                    **metricas(yte, novo_ae().fit(Xn, yn).predict(X[te]))})
+                if rot == "todos":
+                    for rot_m, (Xp, yp) in pools.items():
+                        Xm, ym = np.vstack([Xn, Xp]), np.concatenate([yn, yp])
+                        linhas.append({"fold": f, "braco": rot_m, "n": rot, "prof": g_s["max_depth"], "arvores": k_s,
+                                       "n_sint": len(yp), **metricas(yte, treina(Xm, ym, g_s, k_s).predict(dte))})
                 if "M" in bracos and rot in M_TAMANHOS:
                     mistura = _mistura(Xs, ys, rng_mix)
                     g_m, k_m = busca(Xn, yn, rng_int, ARVORES_SINT, aumenta=mistura)
@@ -870,6 +879,23 @@ def avalia_linhas(real: pd.DataFrame, sint: pd.DataFrame, linhas: pd.DataFrame) 
     return out
 
 
+MN = {"M20k": "sint.csv", "M50k": "sint_50k.csv", "M100k": "sint_100k.csv"}
+
+
+def confirma_mn(tarefa: str, geracao: int, so_folds: set | None = None) -> pd.DataFrame:
+    """H7b (desvio D7): todos os reais + 20.000, 50.000 ou 100.000 pacientes do simulador."""
+    real, sint, _ = carrega_tarefa(tarefa, geracao)
+    pasta = pasta_geracao(tarefa, geracao)
+    pools = {r: pd.read_csv(pasta / a) for r, a in MN.items()}
+    por_fold = avalia_tarefa(real, sint, None, bracos=tuple(MN), pools=pools, so_folds=so_folds)
+    por_fold.insert(0, "geracao", geracao)
+    por_fold.insert(0, "tarefa", tarefa)
+    por_fold["fonte_real"] = REAL.name
+    sufixo = "" if so_folds is None else f"__folds_{min(so_folds)}-{max(so_folds)}"
+    por_fold.to_csv(CONFIRMATORIO / f"g{geracao}" / f"{tarefa}__MN{sufixo}.csv", index=False)
+    return por_fold
+
+
 def confirma_linhas(tarefa: str, geracao: int) -> pd.DataFrame:
     real, sint, _ = carrega_tarefa(tarefa, geracao)
     linhas = pd.read_csv(GERACAO / "linhas_llm" / "mimic" / f"g{geracao}" / f"{tarefa}.csv")
@@ -882,7 +908,14 @@ def confirma_linhas(tarefa: str, geracao: int) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "linhas":
+    if sys.argv[1] == "mn":
+        so = None
+        if len(sys.argv) > 4:
+            a, b = map(int, sys.argv[4].split("-"))
+            so = set(range(a, b + 1))
+        confirma_mn(sys.argv[2], int(sys.argv[3]), so)
+        print(sys.argv[2], "g" + sys.argv[3], "MN ok")
+    elif sys.argv[1] == "linhas":
         confirma_linhas(sys.argv[2], int(sys.argv[3]))
         print(sys.argv[2], "g" + sys.argv[3], "R ok")
     elif sys.argv[1] == "extrai_yaib":

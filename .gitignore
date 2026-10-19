@@ -32,3 +32,8 @@ saida.csv
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Conjuntos sinteticos maiores (H7b): regenerados pelo simulador de cada pasta
+#   python simulador.py 50000 sint_50k.csv ; python simulador.py 100000 sint_100k.csv
+sint_50k.csv
+sint_100k.csv

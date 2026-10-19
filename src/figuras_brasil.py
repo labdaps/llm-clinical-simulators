@@ -46,7 +46,7 @@ def curvas():
 
 
 def hipoteses():
-    fig, axs = plt.subplots(2, 4, figsize=(22, 9))
+    fig, axs = plt.subplots(3, 3, figsize=(18, 13))
     for ax, (rot, a, b, met, tarefas, _) in zip(axs.ravel(), cb.HIPOTESES_BR):
         for g, mk, cor in ((1, "o", "#333"), (2, "s", "#888")):
             d = cb.carrega(g)

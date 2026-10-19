@@ -64,10 +64,10 @@ def floresta(g: int, ax, a, b, metrica, titulo, tarefas=cf.DOENCAS):
 
 
 def fig_hipoteses(g: int):
-    fig, axs = plt.subplots(2, 4, figsize=(20, 8.5))
+    fig, axs = plt.subplots(3, 3, figsize=(16, 13))
     for ax, (rot, a, b, met, tarefas, _) in zip(axs.ravel(), cf.HIPOTESES):
         floresta(g, ax, a, b, met, f"{rot}: {met.upper()} {a[0]}({a[1]}) − {b[0]}({b[1]})", tarefas)
-    fig.suptitle(f"Hypotheses H1–H6 (pre-specified) and H7–H8 (added), generation {g} "
+    fig.suptitle(f"Hypotheses H1–H6 (pre-specified) and H7, H7b, H8 (added), generation {g} "
                  "(paired differences, Nadeau–Bengio 95% CI)", fontsize=11)
     fig.tight_layout()
     fig.savefig(FIG / f"paper_hipoteses_g{g}.png", dpi=200)

@@ -40,7 +40,8 @@ On AutoElicit's own benchmark, the simulator without real data exceeded every pu
 AutoElicit model on heart disease (0.885 vs at most 0.855) and tied on breast cancer (0.989).
 On the MIMIC-IV tasks, AutoElicit with the same LLM ranked patients as well as the simulator but,
 without real data, was poorly calibrated (Brier 0.240 vs 0.113). Keeping simulated patients
-alongside all real patients added 0.009–0.011 AUROC; rows written directly by the LLM ranked
+alongside all real patients added 0.009–0.011 AUROC, and adding more of them (up to 100,000)
+did not help further; rows written directly by the LLM ranked
 patients about as well as the same number of simulated rows but were less well calibrated, and
 only the simulator scaled to 20,000 patients.
 
@@ -171,6 +172,9 @@ by every arm.
   outcome other than 0/1 were dropped; failed calls were not repeated. R is XGBoost trained on
   these rows as B; B_R is the same model trained on a random subsample of the simulator's
   patients of the same size.
+- **M20k, M50k, M100k (added; H7b):** XGBoost on all real training patients plus 20,000, 50,000
+  or 100,000 patients from the same simulator (rerun locally for the larger sizes, with no new LLM
+  call), unweighted, with the hyperparameters chosen for arm B on synthetic data alone.
 - **AE, AutoElicit:** Section 2.5.
 
 **Hyperparameters.** Arms A, B, T2 and C chose among six configurations (depth 1–5, learning
@@ -202,10 +206,12 @@ they passed in both:
 | H5 | Recalibrated synthetic calibrates as well as real | Brier T1(50) − A(50) | upper 95% limit < 0.005 |
 | H6 | The simulator calibrates better than AutoElicit without real data | Brier B − AE(0), 14 tasks | upper 95% limit < 0 |
 | H7† | Keeping simulated patients helps when all real patients are available | AUROC M(all) − A(all) | lower 95% limit > 0 |
+| H7b† | More simulated patients help when all real patients are available | AUROC M100k(all) − M20k(all) | lower 95% limit > 0 |
 | H8† | Simulator rules beat LLM-written rows of the same size | AUROC B_R(0) − R(0) | lower 95% limit > 0 |
 
 † Added at the author's request after the results of H1–H5 were known and before any result of
-arms M, R and B_R (deviation D6); reported as added hypotheses, not part of the frozen plan.
+arms M, R and B_R (deviation D6; H7b, deviation D7, after H7 was known and before any result of
+arms M20k–M100k); reported as added hypotheses, not part of the frozen plan.
 
 ### 2.5 Comparison with AutoElicit
 
@@ -278,8 +284,8 @@ folder when generations 2 and 3 were written (Supplementary File S2).
 ### 3.2 Pre-specified hypotheses
 
 All six pre-specified hypotheses passed in both confirmatory generations (H1–H5 also in the
-exploratory generation; Figure 2). Of the two added hypotheses, H7 passed in both generations and H8
-did not pass in either generation:
+exploratory generation; Figure 2). Of the three added hypotheses, H7 passed in both generations, H7b
+did not pass in either generation and H8 did not pass in either generation:
 
 | | Comparison (mean of 10 disease cohorts, 95% CI) | Generation 2 | Generation 3 |
 |---|---|---|---|
@@ -290,6 +296,7 @@ did not pass in either generation:
 | H5 | Brier, recalibrated − real (n = 50) | −0.014 (−0.020 to −0.008) | −0.014 (−0.020 to −0.009) |
 | H6 | Brier, simulator only − AutoElicit without data (14 tasks) | −0.127 (−0.155 to −0.098) | −0.127 (−0.155 to −0.100) |
 | H7† | AUROC, real + simulated (1:1) − real, all patients | +0.011 (0.002 to 0.019) | +0.009 (0.001 to 0.017) |
+| H7b† | AUROC, real + 100,000 − real + 20,000 simulated, all patients | −0.001 (−0.009 to 0.006) | −0.001 (−0.006 to 0.003) |
 | H8† | AUROC, simulator subsample − LLM-written rows (equal size) | +0.031 (−0.007 to 0.069) | +0.009 (−0.015 to 0.033) |
 
 For H1, H2, H4 and H5 every one of the ten cohorts went in the same direction in both
@@ -346,6 +353,17 @@ H1–H5 were known) passed in both generations: training on all real patients pl
 generation 3 (means 0.776–0.778 against 0.767), and did not differ from continued
 training (−0.002 (−0.012 to 0.008); −0.001 (−0.009 to 0.006)). Calibration did not differ from real-only
 training (Brier −0.001 (−0.002 to 0.001)).
+
+More simulated patients did not help further (H7b, added at the author's request after H7 was
+known; arms M20k, M50k and M100k, all real patients plus 20,000, 50,000 or 100,000 patients from
+the same simulator, with the hyperparameters of arm B): H7b did not pass in either generation (AUROC M100k − M20k
+−0.001 (−0.009 to 0.006) and −0.001 (−0.006 to 0.003)). Mean AUROC with all patients was 0.770–0.775,
+0.769–0.774 and 0.769–0.774 for 20,000, 50,000 and 100,000 simulated patients,
+against 0.776–0.778 for the 1:1 mixture, 0.778–0.780 for continued training and
+0.767 for real only; none of the larger mixtures differed from real-only training
+(+0.006 (−0.012 to 0.024) and +0.002 (−0.017 to 0.020) for 100,000). Arms M20k–M100k used fixed
+hyperparameters while the other arms were tuned per fold, which may slightly disadvantage them
+against real-only and continued training, but not against each other.
 
 ### 3.5 Stability across generations and controls
 
@@ -456,8 +474,9 @@ extraction is not the YAIB hourly time series. (4) Two disease cohorts had fewer
 original evaluation, and without temperature 0.1, which that model does not accept; the
 comparison with the authors' published LLMs is the one on their own benchmark. (6) Several confirmatory instances wrote temporary files
 outside their folder; excluding those that listed the folder did not change any conclusion.
-(7) H7 and H8 were added after the results of H1–H5 were known; their tests were fixed before
-the new arms were run, but they are not part of the frozen plan.
+(7) H7, H7b and H8 were added after the results of H1–H5 were known (H7b after H7); their tests
+were fixed before the new arms were run, but they are not part of the frozen plan. Arms
+M20k–M100k used the hyperparameters of arm B rather than a search per fold.
 
 ## 6. Conclusion
 
@@ -468,7 +487,7 @@ retrained on the first few dozen patients, and it does not hurt when abundant da
 ## Figures
 
 - **Figure 1.** AUROC by number of real patients, per task (`resultados/figuras/paper_curvas.png`).
-- **Figure 2.** Hypotheses H1–H8 (H7 and H8 added): paired differences per task with Nadeau–Bengio 95% CI, generations 2 and 3 (`paper_hipoteses_g2.png`, `paper_hipoteses_g3.png`).
+- **Figure 2.** Hypotheses H1–H8 (H7, H7b and H8 added): paired differences per task with Nadeau–Bengio 95% CI, generations 2 and 3 (`paper_hipoteses_g2.png`, `paper_hipoteses_g3.png`).
 - **Figure 3.** Simulator-only AUROC by task and generation (`paper_geracoes.png`).
 - **Figure 4.** Comparison with AutoElicit on its own benchmark (`paper_autoelicit_benchmark.png`).
 - **Supplementary Table S5.** AutoElicit on the MIMIC-IV tasks, main (API, 100 prompt pairs) and sensitivity (sub-agent client, 10 pairs) analyses (`resultados/tabelas/autoelicit_mimic.csv`).

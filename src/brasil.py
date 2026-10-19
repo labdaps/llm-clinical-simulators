@@ -92,8 +92,30 @@ def roda_mr(tarefa: str, geracao: int, braco: str) -> pd.DataFrame:
     return por_fold
 
 
+def roda_mn(tarefa: str, geracao: int, so_folds: set | None = None) -> pd.DataFrame:
+    """H7b (desvio B4): todos os registros reais + 20.000, 50.000 ou 100.000 do simulador."""
+    real = coorte(tarefa)
+    cols = [c for c in real.columns if c != "outcome"]
+    pasta = sl.GERACAO / "brasil" / f"g{geracao}" / tarefa
+    pools = {r: pd.read_csv(pasta / a)[cols + ["outcome"]] for r, a in sl.MN.items()}
+    por_fold = sl.avalia_tarefa(real, pools["M20k"], None, bracos=tuple(sl.MN), pools=pools, so_folds=so_folds)
+    por_fold.insert(0, "geracao", geracao)
+    por_fold.insert(0, "tarefa", tarefa)
+    por_fold["n_coorte"] = len(real)
+    sufixo = "" if so_folds is None else f"__folds_{min(so_folds)}-{max(so_folds)}"
+    por_fold.to_csv(SAIDA / f"g{geracao}" / f"{tarefa}__MN{sufixo}.csv", index=False)
+    return por_fold
+
+
 if __name__ == "__main__":
-    if sys.argv[2] in ("M", "R"):
+    if sys.argv[2] == "MN":
+        so = None
+        if len(sys.argv) > 4:
+            a_, b_ = map(int, sys.argv[4].split("-"))
+            so = set(range(a_, b_ + 1))
+        roda_mn(sys.argv[1], int(sys.argv[3]), so)
+        print(sys.argv[1], "MN g" + sys.argv[3], "ok")
+    elif sys.argv[2] in ("M", "R"):
         roda_mr(sys.argv[1], int(sys.argv[3]), sys.argv[2])
         print(sys.argv[1], sys.argv[2], "g" + sys.argv[3], "ok")
     elif sys.argv[2] == "AE":

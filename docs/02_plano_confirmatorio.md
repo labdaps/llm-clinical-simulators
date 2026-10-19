@@ -224,6 +224,17 @@ nas duas gerações.
   Descritivos: Brier, taxa do desfecho, % de vazios por coluna e linhas duplicadas em R; e B(0)
   com as 20.000 linhas, que mostra o ganho de escala que só o simulador permite.
 
+**D7 (19/10/2026, antes de qualquer resultado): H7b, mais sintético além dos 20.000 com todos os
+reais.** O autor esclareceu que a pergunta da H7 era esta: com todos os pacientes reais, acrescentar
+mais sintético que os 20.000 ajuda? A H7 1:1 (D6) continua relatada como foi feita. Braços
+**M20k, M50k, M100k**: XGBoost treinado em todos os pacientes reais do fold de treino mais 20.000,
+50.000 ou 100.000 pacientes do simulador, sem peso (o simulador de cada tarefa e geração roda de
+novo para 50.000 e 100.000, sem nenhuma chamada à LLM). Hiperparâmetros: os do braço B, escolhidos
+só no sintético (sem paciente real), para caber no tempo de máquina. Mesmas dobras, gerações 2 e 3,
+10 coortes por doença. Regra: **H7b**, AUROC M100k(todos) − M20k(todos), limite inferior do IC 95%
+> 0 nas duas gerações (mais sintético ajuda). Descritivos: cada M_N − A(todos), M_N − T2(todos) e
+Brier.
+
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
 listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de

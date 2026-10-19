@@ -95,3 +95,8 @@ hipóteses acrescentadas no MIMIC (desvio D6 de `02_plano_confirmatorio.md`), co
 regras, nas 7 tarefas e nas gerações 1 e 2: H7, AUROC M(todos) − A(todos) com limite inferior
 > 0; H8, AUROC B_R(0) − R(0) com limite inferior > 0, sendo R as linhas escritas diretamente
 pela LLM a partir do mesmo `dicionario.md` (10 × 100 por tarefa e geração).
+
+**B4 (19/10/2026, antes de qualquer resultado): H7b.** A mesma do MIMIC (D7 de
+`02_plano_confirmatorio.md`): braços M20k, M50k e M100k (todos os registros reais + 20.000,
+50.000 ou 100.000 do simulador, hiperparâmetros do braço B), regra AUROC M100k(todos) −
+M20k(todos), limite inferior > 0 nas gerações 1 e 2.

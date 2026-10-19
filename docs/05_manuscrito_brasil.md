@@ -36,7 +36,8 @@ direction of each effect (sign score, 0.68) accounted for about half of the gain
 with the same LLM ranked records about as well as the simulator but, without real records, was
 poorly calibrated (Brier 0.355 vs 0.107); with 50 real records it matched the recalibrated
 simulator and beat continued training. With up to 16,000 real records, adding simulated
-records slightly reduced discrimination (−0.003 (−0.005 to −0.002)), and rows written directly by the LLM
+records slightly reduced discrimination (−0.003 (−0.005 to −0.002)), and adding up to 100,000
+reduced it further (−0.010 (−0.016 to −0.004) against 20,000), and rows written directly by the LLM
 ranked records about as well as the same number of simulated rows but were less well calibrated.
 
 **Conclusions.** The method transfers to Brazilian public health data from notification forms
@@ -99,7 +100,10 @@ code, marital status) entered as 0/1 indicators named with their coding; arm M, 
 training records plus as many simulated records (1:1); and arm R, about 1,000 rows written
 directly by the LLM from the same dictionary (10 calls of 100), compared with B_R, the same
 number of rows drawn from the simulator. Rules: H6, Brier B − AE(0), upper 95% limit < 0; H7,
-AUROC M(all) − A(all), lower limit > 0; H8, AUROC B_R(0) − R(0), lower limit > 0.
+AUROC M(all) − A(all), lower limit > 0; H8, AUROC B_R(0) − R(0), lower limit > 0. After H7 was
+known, the author asked whether more simulated records help (H7b, deviation B4): all real records
+plus 20,000, 50,000 or 100,000 records from the same simulator, with the hyperparameters of arm B;
+rule AUROC M100k(all) − M20k(all), lower limit > 0.
 Hypotheses H1–H5 and their decision rules were those of the MIMIC-IV study, pooled across the
 seven tasks, and declared confirmed if they held in both generations. The plan also recorded,
 before generation, the prediction that gains would be smaller than in MIMIC-IV.
@@ -118,8 +122,9 @@ completed.
 
 ### 3.2 Pre-specified hypotheses
 
-All five pre-specified hypotheses passed in both generations (Figure 2). Of the three added
-hypotheses (†, Section 3.5), H6 passed in both generations, H7 did not pass in either generation and H8 did not pass in either generation:
+All five pre-specified hypotheses passed in both generations (Figure 2). Of the four added
+hypotheses (†, Section 3.5), H6 passed in both generations, and H7, H7b and H8 did not pass in
+either generation:
 
 | | Comparison (mean of 7 tasks, 95% CI) | Generation 1 | Generation 2 |
 |---|---|---|---|
@@ -130,6 +135,7 @@ hypotheses (†, Section 3.5), H6 passed in both generations, H7 did not pass in
 | H5 | Brier, recalibrated − real (n = 50) | −0.013 (−0.021 to −0.005) | −0.014 (−0.022 to −0.005) |
 | H6† | Brier, simulator only − AutoElicit without data | −0.248 (−0.353 to −0.143) | −0.249 (−0.353 to −0.145) |
 | H7† | AUROC, real + simulated (1:1) − real (all) | −0.003 (−0.005 to −0.002) | −0.004 (−0.006 to −0.001) |
+| H7b† | AUROC, real + 100,000 − real + 20,000 simulated (all) | −0.010 (−0.016 to −0.004) | −0.010 (−0.017 to −0.003) |
 | H8† | AUROC, simulator subsample − LLM-written rows (equal size) | +0.007 (−0.009 to 0.023) | −0.007 (−0.022 to 0.008) |
 
 For H1, H2, H4 and H5 all seven tasks went in the same direction in both generations. The
@@ -188,6 +194,14 @@ difference from continued training was −0.003 (−0.005 to −0.001). Here "al
 records, against a few hundred to under two thousand in the MIMIC-IV cohorts; with that many
 records the real data already carry what the simulator knows, and its biases cost a little.
 
+**More simulated records (H7b).** Adding 20,000, 50,000 or 100,000 records from the same simulator
+to all real records (hyperparameters of arm B) made things steadily worse: H7b did not pass in either generation
+(AUROC M100k − M20k −0.010 (−0.016 to −0.004) and −0.010 (−0.017 to −0.003)). Mean AUROC fell from 0.757–0.758
+with 20,000 to 0.750–0.753 with 50,000 and 0.747–0.748 with 100,000, against
+0.766 for real only (Brier also worse, +0.003 (0.001 to 0.006) for 100,000 against real
+only). The more the simulated records outnumber the real ones, the more the simulator's biases
+weigh in the model.
+
 **Rows written by the LLM (H8).** With the same number of rows (about 1,000 per task), the
 simulator's rows did not give better discrimination than rows written directly by the LLM: H8
 did not pass in either generation (+0.007 (−0.009 to 0.023); −0.007 (−0.022 to 0.008); means 0.724 and 0.712 against
@@ -229,7 +243,7 @@ training data.
 **Limitations.** Cohorts were reduced to 20,000 records for computation, so "all" means 16,000
 training records; the full-data baselines of the benchmark are slightly higher for the largest
 tasks. Two generations per task. One LLM. Comorbidity fields in the SIH/SUS task come from a
-single secondary-diagnosis field recorded at discharge (as in the published comparator). H6–H8
+single secondary-diagnosis field recorded at discharge (as in the published comparator). H6–H8 and H7b
 were added after the results of H1–H5 were known.
 
 ## 5. Conclusion
@@ -242,7 +256,7 @@ intensive care result in a setting where labelled data are often scarce.
 ## Figures
 
 - **Figure 1.** AUROC by number of real records, per task and generation (`resultados/figuras/brasil_curvas.png`).
-- **Figure 2.** Hypotheses H1–H5 (pre-specified) and H6–H8 (added): paired differences per task, generations 1 and 2 (`brasil_hipoteses.png`).
+- **Figure 2.** Hypotheses H1–H5 (pre-specified) and H6, H7, H7b, H8 (added): paired differences per task, generations 1 and 2 (`brasil_hipoteses.png`).
 - **Supplementary Table S3.** Rows written by the LLM: usable rows, duplicates, outcome rate and empty cells per task (`geracao/linhas_llm/resumo_linhas.json`).
 
 ## References
