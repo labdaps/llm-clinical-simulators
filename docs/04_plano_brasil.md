@@ -100,3 +100,7 @@ pela LLM a partir do mesmo `dicionario.md` (10 × 100 por tarefa e geração).
 `02_plano_confirmatorio.md`): braços M20k, M50k e M100k (todos os registros reais + 20.000,
 50.000 ou 100.000 do simulador, hiperparâmetros do braço B), regra AUROC M100k(todos) −
 M20k(todos), limite inferior > 0 nas gerações 1 e 2.
+
+**B5 (19/10/2026, antes de qualquer chamada): gerações confirmatórias pela API.** Duas novas
+gerações (g3 e g4) pela API conforme `docs/06_protocolo_geracao_api.md`; passam a ser as
+confirmatórias; g1 e g2 (subagentes) passam a análise de sensibilidade.

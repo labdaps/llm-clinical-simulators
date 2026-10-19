@@ -235,6 +235,12 @@ só no sintético (sem paciente real), para caber no tempo de máquina. Mesmas d
 > 0 nas duas gerações (mais sintético ajuda). Descritivos: cada M_N − A(todos), M_N − T2(todos) e
 Brier.
 
+**D8 (19/10/2026, antes de qualquer chamada): gerações confirmatórias pela API, versão fixada.**
+A pedido do autor, para que a geração seja reproduzível num artigo publicado, duas novas gerações
+(g4 e g5) são escritas pela API conforme `docs/06_protocolo_geracao_api.md` e passam a ser as
+gerações confirmatórias, com H1–H8 e H7b e as mesmas regras; g2 e g3 (subagentes) passam a análise
+de sensibilidade.
+
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
 listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de
