@@ -643,7 +643,7 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                   tamanhos=TAMANHOS, repeticoes: int = 5, k: int = 5, semente: int = 0,
                   bracos=("S", "B", "A", "T1", "T2"), prior: dict | None = None,
                   ae: tuple | None = None, so_folds: set | None = None,
-                  pools: dict | None = None) -> pd.DataFrame:
+                  pools: dict | None = None, grade: dict | None = None) -> pd.DataFrame:
     """Validacao cruzada estratificada repetida; devolve uma linha por (fold, braco, n).
 
     O sintetico e fixo e fica fora do laco. Em cada fold de teste (sempre pacientes reais):
@@ -664,13 +664,16 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
     X, y = real[cols].to_numpy(float), real["outcome"].to_numpy()
     rng_int = np.random.default_rng(semente + 1)  # so para as divisoes da validacao interna
     pools = {r: (p[cols].to_numpy(float), p["outcome"].to_numpy()) for r, p in (pools or {}).items() if r in bracos}
-    usa_sint = bool({"B", "T1", "T2"} & set(bracos)) or bool(pools)
+    # grade (figura descritiva): {n_sint: DataFrame}; cada celula = reais n + n_sint do simulador, config de B
+    grade = {k: (p[cols].to_numpy(float), p["outcome"].to_numpy()) for k, p in (grade or {}).items()}
+    usa_sint = bool({"B", "T1", "T2"} & set(bracos)) or bool(pools) or bool(grade)
     if usa_sint:
         g_s, k_s = busca(Xs, ys, rng_int, ARVORES_SINT)
         booster_s = treina(Xs, ys, g_s, k_s)
     rng_cop = np.random.default_rng(semente + 2)
     rng_ae = np.random.default_rng(semente + 3)
     rng_mix = np.random.default_rng(semente + 4)
+    grade_modelos = {}
     if "AE" in bracos:
         from autoelicit_original import AutoElicit
         if len(ae) > 2:  # ae[2]: leva X cru ao desenho do AutoElicit (indicadoras das nominais)
@@ -707,6 +710,13 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
             if ativo and escore is not None and "S" in bracos:
                 linhas.append({"fold": f, "braco": "S", "n": "0", "auroc": auroc(yte, escore[te]),
                                "auprc": auprc(yte, escore[te])})
+            if ativo and grade:
+                for ns, (Xp, yp) in grade.items():
+                    if ns > 0:
+                        if ("so_sint", ns) not in grade_modelos:
+                            grade_modelos[("so_sint", ns)] = treina(Xp, yp, g_s, k_s)
+                        linhas.append({"fold": f, "braco": "G", "n": "0", "n_sint": ns,
+                                       **metricas(yte, grade_modelos[("so_sint", ns)].predict(dte))})
             if ativo and "B" in bracos:
                 linhas.append({"fold": f, "braco": "B", "n": "0", "prof": g_s["max_depth"], "arvores": k_s,
                                **metricas(yte, sigmoide(lp_te))})
@@ -743,6 +753,10 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                 if "AE" in bracos and rot in AE_TAMANHOS:
                     linhas.append({"fold": f, "braco": "AE", "n": rot,
                                    **metricas(yte, novo_ae().fit(Xn, yn).predict(X[te]))})
+                for ns, (Xp, yp) in grade.items():
+                    Xg, yg = (np.vstack([Xn, Xp]), np.concatenate([yn, yp])) if ns > 0 else (Xn, yn)
+                    linhas.append({"fold": f, "braco": "G", "n": rot, "n_sint": ns,
+                                   **metricas(yte, treina(Xg, yg, g_s, k_s).predict(dte))})
                 if rot == "todos":
                     for rot_m, (Xp, yp) in pools.items():
                         Xm, ym = np.vstack([Xn, Xp]), np.concatenate([yn, yp])
@@ -901,6 +915,25 @@ def confirma_mn(tarefa: str, geracao: int, so_folds: set | None = None) -> pd.Da
     return por_fold
 
 
+GRADE_SINT = (0, 1000, 5000, 20000, 100000)
+
+
+def confirma_grade(tarefa: str, geracao: int) -> pd.DataFrame:
+    """Figura descritiva (grade reais x sinteticos): primeira repeticao da validacao cruzada (5 dobras)."""
+    real, sint, _ = carrega_tarefa(tarefa, geracao)
+    p100 = pd.read_csv(pasta_geracao(tarefa, geracao) / "sint_100k.csv")
+    rng = np.random.default_rng(0)
+    grade = {0: sint.iloc[:0], 20000: sint, 100000: p100}
+    for ns in (1000, 5000):
+        grade[ns] = sint.iloc[np.sort(rng.choice(len(sint), ns, replace=False))]
+    grade = {k: grade[k] for k in GRADE_SINT}
+    por_fold = avalia_tarefa(real, sint, None, bracos=("G",), grade=grade, so_folds=set(range(5)))
+    por_fold.insert(0, "geracao", geracao)
+    por_fold.insert(0, "tarefa", tarefa)
+    por_fold.to_csv(CONFIRMATORIO / f"g{geracao}" / f"{tarefa}__GRADE.csv", index=False)
+    return por_fold
+
+
 def confirma_linhas(tarefa: str, geracao: int) -> pd.DataFrame:
     real, sint, _ = carrega_tarefa(tarefa, geracao)
     # geracoes pela API (D8) reaproveitam as linhas R ja escritas: g4 <- g2, g5 <- g3
@@ -915,7 +948,10 @@ def confirma_linhas(tarefa: str, geracao: int) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "mn":
+    if sys.argv[1] == "grade":
+        confirma_grade(sys.argv[2], int(sys.argv[3]))
+        print(sys.argv[2], "g" + sys.argv[3], "grade ok")
+    elif sys.argv[1] == "mn":
         so = None
         if len(sys.argv) > 4:
             a, b = map(int, sys.argv[4].split("-"))
