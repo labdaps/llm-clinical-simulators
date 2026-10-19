@@ -4,14 +4,17 @@ Dados sintéticos gerados só com o conhecimento clínico de uma LLM treinam um 
 E pré-treinar no sintético para depois transferir a poucos pacientes reais ganha de treinar
 só nos reais?
 
-**Status (17/10/2026):** rodada confirmatória concluída; H1 a H5 confirmadas no MIMIC-IV 2.2 (gerações 2 e 3) e nas 7 tarefas brasileiras (gerações 1 e 2). Plano congelado antes dos dados
-novos (`docs/02_plano_confirmatorio.md`): MIMIC-IV **2.2** (a versão do YAIB), gerações 2 e 3
-dos simuladores escritas por instâncias novas, testes pareados por dobra. A comparação com o
-AutoElicit foi feita no benchmark dos próprios autores (bases, partições e resultados
-publicados). O mesmo pipeline roda em 7 tarefas de dados públicos brasileiros
-(`docs/04_plano_brasil.md`). Manuscritos: `docs/03_manuscrito.md` (MIMIC) e
-`docs/05_manuscrito_brasil.md` (Brasil). Os números das tabelas abaixo são da fase
-exploratória (geração 1, MIMIC-IV 3.1).
+**Status (19/10/2026):** análises concluídas nos dois papers. MIMIC-IV 2.2 (gerações 2 e 3):
+H1–H6 confirmadas; nas 7 tarefas brasileiras (gerações 1 e 2): H1–H6 confirmadas. A H6 compara
+com o AutoElicit rodado nas mesmas tarefas com o mesmo LLM, pelo pacote dos autores e pela API
+de lotes (desvios D5 e B2); a comparação com os resultados publicados do AutoElicit está no
+benchmark dos próprios autores. Duas hipóteses acrescentadas a pedido do autor (D6, B3): H7
+(manter o sintético com todos os reais) confirmada no MIMIC e não no Brasil; H8 (simulador ×
+linhas escritas pela LLM, mesmo tamanho) não confirmada em nenhum dos dois: empate na
+discriminação, simulador melhor em calibração e escala. Planos: `docs/02_plano_confirmatorio.md`
+e `docs/04_plano_brasil.md`. Manuscritos: `docs/03_manuscrito.md` (MIMIC) e
+`docs/05_manuscrito_brasil.md` (Brasil). Gasto com a API (conta pessoal): cerca de US$ 55. Os
+números das tabelas abaixo são da fase exploratória (geração 1, MIMIC-IV 3.1).
 
 **Próximo passo bloqueante:** nenhum para os manuscritos (falta preencher autores). O YAIB
 oficial no MIMIC-IV 2.2 não coube nesta máquina (a importação do chartevents precisa de dezenas

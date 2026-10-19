@@ -377,12 +377,14 @@ tasks was 0.240 against 0.113 for the simulator. H6 passed in both generations: 
 −0.127 (−0.155 to −0.098), generation 3 −0.127 (−0.155 to −0.100). With 50 real patients, continued training of the simulator and AutoElicit did not differ
 in discrimination (0.750 against 0.759; −0.009 (−0.022 to 0.005)), and with all
 patients continued training and AutoElicit did not differ (0.780 against
-0.775; +0.005 (−0.007 to 0.018)). With the 52 YAIB variables, the simulator reached
+0.775; +0.005 (−0.007 to 0.018)). The recalibrated simulator, the use recommended for few patients,
+matched AutoElicit in discrimination at 50 patients (+0.001 (−0.013 to 0.014)) and calibrated better
+(Brier −0.005 (−0.008 to −0.003); generation 3 −0.006 (−0.008 to −0.004)). With the 52 YAIB variables, the simulator reached
 0.787 without data against 0.738 for AutoElicit, and with all patients
 0.872 against 0.778, where the tree model can use interactions and
 missingness that a linear model cannot. In the sensitivity analysis with sub-agent instances as
-the LLM client and 10 instead of 100 prompt pairs (deviation D4; 13 tasks), H6 passed in both
-generations (−0.121 (−0.147 to −0.095); −0.122 (−0.147 to −0.096)) and the AUROC
+the LLM client and 10 instead of 100 prompt pairs (deviation D4; 14 tasks), H6 passed in both
+generations (−0.128 (−0.155 to −0.100); −0.128 (−0.156 to −0.101))) and the AUROC
 comparisons were similar (Supplementary Table S5). AutoElicit's own evaluation starts at two
 labelled patients, so its calibration without any patient is outside the setting it was
 designed for; we report it because it is the use case of a knowledge-only model.

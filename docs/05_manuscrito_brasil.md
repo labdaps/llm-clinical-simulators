@@ -21,7 +21,9 @@ simulators from a variable dictionary and a population description, with a model
 notification form is filled in. No real record was shown. Gradient-boosted trees trained on
 20,000 simulated records were evaluated on real records alone and after recalibration or
 continued training on 25 to 16,000 real records, against real-only models and a Gaussian copula
-fitted to the same real records, with hypotheses and rules frozen before generation.
+fitted to the same real records, with hypotheses and rules frozen before generation. Three
+comparisons were added afterwards: AutoElicit run with the same LLM, keeping simulated records
+alongside all real records, and rows written directly by the LLM.
 
 **Results.** All five pre-specified hypotheses held in both generations. Averaged over seven
 tasks, the simulator-only model reached an AUROC of 0.738–0.739, against 0.611 for models trained
@@ -30,7 +32,12 @@ every task (+0.13 on average, larger than the +0.11 in intensive care data, cont
 prediction recorded before generation). Continued training tied with real-only models when all
 records were used, recalibration on 50 records gave better Brier scores than real-only models
 in every task, and a copula fitted to the same records added almost nothing. Knowing only the
-direction of each effect (sign score, 0.68) accounted for about half of the gain.
+direction of each effect (sign score, 0.68) accounted for about half of the gain. AutoElicit
+with the same LLM ranked records about as well as the simulator but, without real records, was
+poorly calibrated (Brier 0.355 vs 0.107); with 50 real records it matched the recalibrated
+simulator and beat continued training. With up to 16,000 real records, adding simulated
+records slightly reduced discrimination (−0.003 (−0.005 to −0.002)), and rows written directly by the LLM
+ranked records about as well as the same number of simulated rows but were less well calibrated.
 
 **Conclusions.** The method transfers to Brazilian public health data from notification forms
 and administrative records, with larger gains than in intensive care data.
@@ -84,6 +91,15 @@ Identical to the MIMIC-IV study: stratified 5×5 cross-validation, subsamples of
 records and the full training fold, arms S (sign score), B (synthetic only), A (real only), T1
 (recalibration), T2 (continued training) and C (Gaussian copula fitted to the real subsample),
 hyperparameters by internal validation, AUROC, AUPRC, Brier score and calibration slope.
+After the results of H1–H5 were known, three comparisons were added with fixed rules before
+any of their results (plan deviations B2 and B3): AutoElicit (arm AE), run exactly as in the
+MIMIC-IV study (authors' package, the same LLM through the batch API, 100 prompt pairs,
+*n* = 0, 50 and all), with each nominal variable (race, region, state, diagnosis group, ICD
+code, marital status) entered as 0/1 indicators named with their coding; arm M, all real
+training records plus as many simulated records (1:1); and arm R, about 1,000 rows written
+directly by the LLM from the same dictionary (10 calls of 100), compared with B_R, the same
+number of rows drawn from the simulator. Rules: H6, Brier B − AE(0), upper 95% limit < 0; H7,
+AUROC M(all) − A(all), lower limit > 0; H8, AUROC B_R(0) − R(0), lower limit > 0.
 Hypotheses H1–H5 and their decision rules were those of the MIMIC-IV study, pooled across the
 seven tasks, and declared confirmed if they held in both generations. The plan also recorded,
 before generation, the prediction that gains would be smaller than in MIMIC-IV.
@@ -102,7 +118,8 @@ completed.
 
 ### 3.2 Pre-specified hypotheses
 
-All five hypotheses passed in both generations (Figure 2):
+All five pre-specified hypotheses passed in both generations (Figure 2). Of the three added
+hypotheses (†, Section 3.5), H6 passed in both generations, H7 did not pass in either generation and H8 did not pass in either generation:
 
 | | Comparison (mean of 7 tasks, 95% CI) | Generation 1 | Generation 2 |
 |---|---|---|---|
@@ -111,6 +128,9 @@ All five hypotheses passed in both generations (Figure 2):
 | H3 | AUROC, continued training − real (all) | −0.001 (−0.002 to 0.001) | 0.000 (−0.001 to 0.001) |
 | H4 | AUROC, continued training − copula (n = 50) | +0.102 (0.075 to 0.129) | +0.100 (0.073 to 0.127) |
 | H5 | Brier, recalibrated − real (n = 50) | −0.013 (−0.021 to −0.005) | −0.014 (−0.022 to −0.005) |
+| H6† | Brier, simulator only − AutoElicit without data | −0.248 (−0.353 to −0.143) | −0.249 (−0.353 to −0.145) |
+| H7† | AUROC, real + simulated (1:1) − real (all) | −0.003 (−0.005 to −0.002) | −0.004 (−0.006 to −0.001) |
+| H8† | AUROC, simulator subsample − LLM-written rows (equal size) | +0.007 (−0.009 to 0.023) | −0.007 (−0.022 to 0.008) |
 
 For H1, H2, H4 and H5 all seven tasks went in the same direction in both generations. The
 prediction recorded in the plan, that gains would be smaller than in MIMIC-IV, was wrong: the
@@ -145,6 +165,39 @@ The sign score averaged 0.678–0.680, so knowing the directions of effect accou
 of the gain over 50 real records here, and the simulator added a further 0.06, more than in
 MIMIC-IV (0.025). Simulator-only AUROC differed between generations by 0.001 to 0.028.
 
+### 3.5 Added comparisons: AutoElicit, keeping simulated records, rows written by the LLM
+
+These three comparisons were added after the results above were known and before any of their
+own results (Section 2.3).
+
+**AutoElicit (H6).** Run with the same LLM and the authors' package, AutoElicit's prior alone
+reached a mean AUROC of 0.736 against 0.739 for the simulator alone
+(simulator − AutoElicit +0.002 (−0.009 to 0.013); generation 2 +0.002 (−0.007 to 0.011)). Without real records it
+was poorly calibrated (mean predicted risk 0.63; Brier 0.355 against
+0.107), and H6 passed in both generations (−0.248 (−0.353 to −0.143); −0.249 (−0.353 to −0.145)). With 50 real records,
+AutoElicit was higher than continued training of the simulator (0.719 against
+0.737; −0.017 (−0.025 to −0.009)), and with all records continued training was higher than AutoElicit
+(0.766 against 0.751; +0.015 (0.004 to 0.025)). With 50 records continued training
+erodes the simulator (Section 3.3); against the recalibrated simulator, the use recommended for
+few records, AutoElicit did not differ (AUROC −0.009 (−0.028 to 0.011); Brier +0.001 (−0.001 to 0.004)).
+
+**Keeping simulated records with all real records (H7).** Unlike in MIMIC-IV, adding as many
+simulated records as real ones to the full training fold did not help: H7 did not pass in either generation
+(AUROC −0.003 (−0.005 to −0.002) and −0.004 (−0.006 to −0.001); 0.763 against 0.766), and the
+difference from continued training was −0.003 (−0.005 to −0.001). Here "all" means up to 16,000 real
+records, against a few hundred to under two thousand in the MIMIC-IV cohorts; with that many
+records the real data already carry what the simulator knows, and its biases cost a little.
+
+**Rows written by the LLM (H8).** With the same number of rows (about 1,000 per task), the
+simulator's rows did not give better discrimination than rows written directly by the LLM: H8
+did not pass in either generation (+0.007 (−0.009 to 0.023); −0.007 (−0.022 to 0.008); means 0.724 and 0.712 against
+0.717 and 0.719). The simulator's rows were better calibrated (Brier
+−0.020 (−0.029 to −0.010) and −0.019 (−0.028 to −0.009)), which the outcome rate does not explain (mean absolute
+error 1.5 percentage points for the written rows and 1.8 for the simulators).
+The simulator's 20,000 records gained +0.022 (0.010 to 0.034) and +0.019 (0.008 to 0.031) AUROC over the written
+rows. Written rows with many binary fields repeated often (up to 206 identical rows
+out of 1,000).
+
 ## 4. Discussion
 
 The pipeline transferred to Brazilian public health data without changes other than replacing
@@ -167,10 +220,17 @@ our benchmark, and their exact distributions do not appear in the literature. Th
 unpublished data, however, and the epidemiology of COVID-19, tuberculosis and leishmaniasis in
 Brazil is widely described.
 
+The added comparisons sharpen the practical advice. The simulator's edge over AutoElicit, which
+elicits the same directions and strengths of effect for a linear model, is calibration without
+data; its edge over rows written directly by the LLM is calibration and scale, not ranking at
+equal size. And when thousands of real records exist, the simulator should not stay in the
+training data.
+
 **Limitations.** Cohorts were reduced to 20,000 records for computation, so "all" means 16,000
 training records; the full-data baselines of the benchmark are slightly higher for the largest
 tasks. Two generations per task. One LLM. Comorbidity fields in the SIH/SUS task come from a
-single secondary-diagnosis field recorded at discharge (as in the published comparator).
+single secondary-diagnosis field recorded at discharge (as in the published comparator). H6–H8
+were added after the results of H1–H5 were known.
 
 ## 5. Conclusion
 
@@ -182,7 +242,8 @@ intensive care result in a setting where labelled data are often scarce.
 ## Figures
 
 - **Figure 1.** AUROC by number of real records, per task and generation (`resultados/figuras/brasil_curvas.png`).
-- **Figure 2.** Pre-specified hypotheses: paired differences per task, generations 1 and 2 (`brasil_hipoteses.png`).
+- **Figure 2.** Hypotheses H1–H5 (pre-specified) and H6–H8 (added): paired differences per task, generations 1 and 2 (`brasil_hipoteses.png`).
+- **Supplementary Table S3.** Rows written by the LLM: usable rows, duplicates, outcome rate and empty cells per task (`geracao/linhas_llm/resumo_linhas.json`).
 
 ## References
 
