@@ -1,0 +1,44 @@
+{
+ "sivep_covid_obito": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "sivep_covid_obito_pediatrico": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "sivep_influenza_obito_2024": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "sinasc_baixo_peso": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "sih_obito_idoso_cardiovascular": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 1,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "sinan_tb_abandono": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "sinan_lv_obito": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ }
+}

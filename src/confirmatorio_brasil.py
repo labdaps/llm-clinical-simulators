@@ -9,7 +9,7 @@ import confirmatorio as cf
 TAREFAS_BR = ["sivep_covid_obito", "sivep_covid_obito_pediatrico", "sivep_influenza_obito_2024",
               "sinasc_baixo_peso", "sih_obito_idoso_cardiovascular", "sinan_tb_abandono", "sinan_lv_obito"]
 CONF_BR = cf.RAIZ / "resultados" / "brasil"
-HIPOTESES_BR = [h[:4] + (TAREFAS_BR, h[5]) for h in cf.HIPOTESES if h[0] != "H6"]
+HIPOTESES_BR = [h[:4] + (TAREFAS_BR, h[5]) for h in cf.HIPOTESES]  # H6-H8: desvios B2 e B3
 
 
 def carrega(geracao: int) -> pd.DataFrame:

@@ -108,8 +108,8 @@ def priors():
                      try_again_on_error=False)
             lista.append(pr[0])
         arr = np.stack(lista)
-        (ao.GERACAO / "painel" / t / "autoelicit").mkdir(parents=True, exist_ok=True)
-        np.save(ao.GERACAO / "painel" / t / "autoelicit" / "priors.npy", arr)
+        (ao.GERACAO / "painel" / t / "autoelicit_aproximado").mkdir(parents=True, exist_ok=True)
+        np.save(ao.GERACAO / "painel" / t / "autoelicit_aproximado" / "priors.npy", arr)
         print(t, arr.shape)
 
 

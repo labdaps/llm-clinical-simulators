@@ -165,6 +165,65 @@ reformulação de tarefa (2 chamadas cada) e, para a elicitação, 10 instância
 respondendo ao par *i* de todas as 14 tarefas; assim as 10 respostas de uma mesma tarefa vêm de
 10 instâncias distintas.
 
+**D5 (18/10/2026, antes de qualquer resultado do AutoElicit pela API): H6 executada pela API,
+grade completa.** Com chave de API da conta pessoal do autor, o AutoElicit roda no MIMIC-IV 2.2
+com o cliente do próprio pacote reproduzido para a API da Anthropic: uma chamada por
+elicitação com o papel de sistema como `system` e o pedido como única mensagem do usuário, sem
+nenhum outro contexto; modelo `claude-opus-5-5` (o mesmo que escreveu os simuladores),
+parâmetros padrão da API (o modelo não aceita `temperature`; o raciocínio adaptativo não pode
+ser desligado; esforço padrão), `max_tokens` 16.000, via API de lotes. As reformulações (9 do
+papel de sistema e 9 do pedido por tarefa) são refeitas pela API com o mesmo prompt de
+reformulação, e a elicitação usa a **grade completa de 10 × 10 = 100 pares** por tarefa, na
+ordem do `itertools.product` do original. Respostas que a função de leitura do pacote não
+consegue ler são pedidas de novo, até 3 tentativas (como `try_again_on_error`). Tudo o mais
+como em D4 (mistura, padronização, NUTS, n = 0, 50 e todos, mesmas dobras). A única diferença
+que resta em relação ao protocolo dos autores é a temperatura 0,1, que o modelo não expõe.
+**Esta passa a ser a análise principal da H6**; a rodada de D4 (subagentes, 10 pares) fica
+como análise de sensibilidade.
+
+*Nota de execução (18/10/2026, depois das respostas da API e antes de qualquer ajuste do
+modelo):* a função `get_llm_elicitation_for_dataset` do pacote tem `priors.append(prior)` dentro
+do laço de repetição; quando uma resposta não é lida e o pacote pede de novo, ela acrescenta uma
+cópia do prior do par anterior (uma tarefa ficou com 101 priors). Seguimos a intenção declarada
+pelos autores, um prior por par: a função do pacote é chamada um par por vez, o que elimina a
+cópia. Algumas respostas trazem um prior para o intercepto além das variáveis; o casamento de
+nomes do pacote (`find_best_matches`) então falha, e num par de AVC as 3 tentativas do pacote
+falharam, o que no código original interrompe a rodada; repetir não resolveu (o mesmo par
+trouxe o intercepto em 10 de 10 respostas). Regra adotada, igual para todas as respostas: antes
+da leitura do pacote, uma chave de intercepto (`intercept`, `bias`) é retirada do JSON. O
+AutoElicit não usa o intercepto da LLM (o dele é N(0, 1)), então nada do método muda; aplicar a
+regra a todas evita escolher respostas por repetição. Resultado: 25 das 1.400 respostas tinham
+a chave; as 1.400 foram lidas na primeira tentativa, todos os priors vêm do lote e nenhuma
+repetição entrou (as chamadas extras feitas antes da regra estão em
+`geracao/autoelicit_mimic_api/chamadas_extra.jsonl` e não foram usadas). Contagem por tarefa em
+`resumo_priors.json`.
+
+**D6 (18/10/2026, antes de qualquer resultado dos braços M e R): duas hipóteses acrescentadas
+a pedido do autor.** Registradas depois dos resultados de H1–H5 e relatadas como hipóteses
+acrescentadas, não como parte do plano original. Mesmas dobras, gerações 2 e 3, 10 coortes por
+doença, IC 95% pela *t* entre tarefas com Nadeau–Bengio dentro da tarefa; confirmada se passar
+nas duas gerações.
+
+- **H7: manter o sintético quando há todos os dados reais.** Braço **M**: XGBoost treinado em
+  todos os pacientes reais do fold de treino mais o mesmo número de pacientes sintéticos
+  (subamostra aleatória dos 20.000 do simulador, no máximo 20.000), proporção 1:1. Hiperparâmetros
+  pela mesma busca, com a validação interna feita só em pacientes reais (o sintético entra só na
+  parte de treino de cada divisão, como na cópula), grade de árvores do sintético. Regra: AUROC
+  M(todos) − A(todos), limite inferior do IC 95% > 0. Descritivo: M(todos) − T2(todos) e Brier.
+- **H8: a LLM escreve as linhas em vez de escrever o simulador.** Braço **R**: o mesmo modelo
+  (`claude-opus-5-5`, API de lotes, parâmetros padrão, sem ferramentas) recebe o mesmo
+  `dicionario.md` e as mesmas regras de só usar o próprio conhecimento, e escreve os pacientes
+  diretamente em CSV: 10 chamadas independentes de 100 pacientes por tarefa e geração. Limpeza
+  fixa: descarta linha com número errado de campos, valor não numérico ou desfecho fora de 0/1;
+  valor fora de faixa é mantido; chamada que falha é repetida uma vez (alterado em 18/10/2026, antes
+  das respostas: por decisão do autor de não gastar mais com a API, chamadas que falham não são
+  repetidas e o número de linhas de R é o que vier). XGBoost treinado nessas
+  linhas como o braço B. Comparador **B_R**: o mesmo XGBoost treinado numa subamostra aleatória
+  do simulador do mesmo tamanho que R. Regra: AUROC B_R(0) − R(0), limite inferior do IC 95% > 0
+  (as regras do simulador valem mais que linhas escritas, com o mesmo número de linhas).
+  Descritivos: Brier, taxa do desfecho, % de vazios por coluna e linhas duplicadas em R; e B(0)
+  com as 20.000 linhas, que mostra o ganho de escala que só o simulador permite.
+
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
 listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de

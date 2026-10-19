@@ -24,10 +24,11 @@ shown to the model. Gradient-boosted trees trained on 20,000 simulated patients 
 evaluated on real patients alone (synthetic-only), after recalibration, and after continued
 training on *n* = 25 to all real patients, against models trained on real patients only, a
 Gaussian-copula generator fitted to the same real patients, and, on AutoElicit’s own benchmark
-datasets and splits, against the published results of that LLM prior-elicitation method. Hypotheses, tests and decision rules were frozen before two new,
+datasets and splits, against the published results of that LLM prior-elicitation method, which
+was also run on the MIMIC-IV tasks with the same LLM. Hypotheses, tests and decision rules were frozen before two new,
 independent generations of every simulator were produced and evaluated.
 
-**Results.** All five testable pre-specified hypotheses held in both confirmatory generations.
+**Results.** All six pre-specified hypotheses held in both confirmatory generations.
 Averaged over ten disease cohorts (378–2,199 patients), the simulator-only model reached an
 AUROC of 0.764, against 0.656 for models trained on 50 real patients and 0.767 for models trained
 on all available real patients; it exceeded the 50-patient model in every cohort. Continued
@@ -37,6 +38,11 @@ little (+0.024 against +0.094). A sign score using only textbook directions reac
 were stable across generations (median range 0.022) and absent in a readmission negative control.
 On AutoElicit's own benchmark, the simulator without real data exceeded every published
 AutoElicit model on heart disease (0.885 vs at most 0.855) and tied on breast cancer (0.989).
+On the MIMIC-IV tasks, AutoElicit with the same LLM ranked patients as well as the simulator but,
+without real data, was poorly calibrated (Brier 0.240 vs 0.113). Keeping simulated patients
+alongside all real patients added 0.009–0.011 AUROC; rows written directly by the LLM ranked
+patients about as well as the same number of simulated rows but were less well calibrated, and
+only the simulator scaled to 20,000 patients.
 
 **Conclusion.** An LLM-written simulator, with no access to patient data, is worth hundreds of
 real patients for tabular ICU prediction; most of its value comes from knowing the direction of
@@ -155,6 +161,18 @@ by every arm.
   fitted on those same patients (outcome, missingness indicators and values; correlation
   shrunk towards identity with weight *p*/(*p*+*n*)). Tests whether gains come from extra rows
   rather than external knowledge.
+- **M, real plus simulated (added; H7):** XGBoost on all real training patients plus as many
+  simulated patients drawn at random from the 20,000 (1:1); hyperparameters chosen on real
+  patients only (simulated patients enter only the training part of each internal split).
+- **R and B_R, rows written by the LLM (added; H8):** the same model (`claude-opus-5-5`, batch
+  API, default parameters, no tools) received the same variable dictionary and knowledge-only
+  instructions and wrote the patients directly as CSV, in 10 independent calls of 100 patients
+  per task and generation. Rows with a wrong number of fields, a non-numeric value or an
+  outcome other than 0/1 were dropped; failed calls were not repeated. R is XGBoost trained on
+  these rows as B; B_R is the same model trained on a random subsample of the simulator's
+  patients of the same size.
+- **AE, AutoElicit:** Section 2.5.
+
 **Hyperparameters.** Arms A, B, T2 and C chose among six configurations (depth 1–5, learning
 rate 0.05–0.10, minimum child weight 1–5, L2 penalty 1–10) and a number of trees by internal
 validation on their own training data only (AUROC; 3-fold repeated 3 times up to 400 rows,
@@ -182,14 +200,17 @@ they passed in both:
 | H3 | Continued training does not hurt with all patients | AUROC T2(all) − A(all) | lower 95% limit > −0.01 |
 | H4 | The gain comes from knowledge, not extra rows | AUROC T2(50) − C(50) | lower 95% limit > 0 |
 | H5 | Recalibrated synthetic calibrates as well as real | Brier T1(50) − A(50) | upper 95% limit < 0.005 |
-| H6 | The simulator calibrates better than AutoElicit without real data | Brier B − AE(0), 14 tasks | not run (Section 2.5) |
+| H6 | The simulator calibrates better than AutoElicit without real data | Brier B − AE(0), 14 tasks | upper 95% limit < 0 |
+| H7† | Keeping simulated patients helps when all real patients are available | AUROC M(all) − A(all) | lower 95% limit > 0 |
+| H8† | Simulator rules beat LLM-written rows of the same size | AUROC B_R(0) − R(0) | lower 95% limit > 0 |
 
-### 2.5 Comparison with AutoElicit on its own benchmark
+† Added at the author's request after the results of H1–H5 were known and before any result of
+arms M, R and B_R (deviation D6); reported as added hypotheses, not part of the frozen plan.
+
+### 2.5 Comparison with AutoElicit
 
 AutoElicit elicits, through an LLM API at temperature 0.1, 100 normal priors per coefficient for
-a Bayesian logistic regression [Capstick 2025]. Running it faithfully requires direct API
-access, which this study did not have (the simulators were written by Claude Code sub-agents,
-which do not expose temperature). Rather than an approximation, we compared the two methods on
+a Bayesian logistic regression [Capstick 2025]. We compared the two methods in two ways. First, on
 **AutoElicit's own benchmark**, using the authors' code, data loaders, splits and published
 results (repository `alexcapstick/llm-elicited-priors`, commit 568bdc9). The three
 classification datasets with public data were used: heart disease (Cleveland, 299 patients,
@@ -206,8 +227,26 @@ posterior-predictive draws, which is not comparable with a thresholded probabili
 hypothyroidism file stores laboratory values on an undocumented rescaled range; there, and only
 there, each predictor was standardised separately in the synthetic and in the real data (using
 the unlabelled training half), which AutoElicit does not use, so no conclusion rests on that
-dataset. H6 (AutoElicit on MIMIC-IV) was not run and is reported as such. All of this was
-registered as deviations D2 and D2a before any result was seen.
+dataset.
+
+Second, AutoElicit was run **on the 14 MIMIC-IV tasks** with the same LLM that wrote the
+simulators, so that the comparison isolates the method. The authors' package built every
+request: its prompt templates, filled with each task's description and readable variable
+names; nine rephrasings of the system role and of the user request, written by the LLM with
+the authors' rephrasing prompt; the full grid of 10 × 10 = 100 prompt pairs per task; and its
+response parser. Each request was sent through the Anthropic Message Batches API to
+`claude-opus-5-5` as a single system role plus a single user message, with default
+parameters (its adaptive reasoning cannot be switched off). The one difference from the authors' protocol is temperature 0.1, which this
+model does not accept. Two execution notes: the package appends a stale copy of the previous
+prior when it retries a request, so it was called one prompt pair at a time; and 25 of the
+1,400 responses also gave a prior for the intercept, which breaks the package's name matching,
+so a key named "intercept" was removed before parsing (AutoElicit fixes its own intercept prior
+at N(0, 1)). All 1,400 responses were then parsed at the first attempt. The model (mixture of
+the 100 priors with Dirichlet(1) weights, standardisation and mean imputation as in the
+original, validated sampler) was fitted at *n* = 0, 50 and all patients on the same folds as
+the other arms. A run with Claude Code sub-agents as the client (default temperature, 10 prompt
+pairs) is reported as a sensitivity analysis. All of this was registered as deviations D2, D2a,
+D4 and D5 before the corresponding results were seen.
 
 ### 2.6 External benchmark check
 
@@ -238,8 +277,9 @@ folder when generations 2 and 3 were written (Supplementary File S2).
 
 ### 3.2 Pre-specified hypotheses
 
-All five testable hypotheses passed in both confirmatory generations (Figure 2) and also in the
-exploratory generation:
+All six pre-specified hypotheses passed in both confirmatory generations (H1–H5 also in the
+exploratory generation; Figure 2). Of the two added hypotheses, H7 passed in both generations and H8
+did not pass in either generation:
 
 | | Comparison (mean of 10 disease cohorts, 95% CI) | Generation 2 | Generation 3 |
 |---|---|---|---|
@@ -248,10 +288,13 @@ exploratory generation:
 | H3 | AUROC, continued training − real (all patients) | +0.013 (−0.002 to 0.028) | +0.010 (0.003 to 0.018) |
 | H4 | AUROC, continued training − copula (n = 50) | +0.070 (0.047 to 0.093) | +0.068 (0.052 to 0.084) |
 | H5 | Brier, recalibrated − real (n = 50) | −0.014 (−0.020 to −0.008) | −0.014 (−0.020 to −0.009) |
+| H6 | Brier, simulator only − AutoElicit without data (14 tasks) | −0.127 (−0.155 to −0.098) | −0.127 (−0.155 to −0.100) |
+| H7† | AUROC, real + simulated (1:1) − real, all patients | +0.011 (0.002 to 0.019) | +0.009 (0.001 to 0.017) |
+| H8† | AUROC, simulator subsample − LLM-written rows (equal size) | +0.031 (−0.007 to 0.069) | +0.009 (−0.015 to 0.033) |
 
 For H1, H2, H4 and H5 every one of the ten cohorts went in the same direction in both
 generations. Excluding the four instances that listed the temporary folder changed no verdict
-(Supplementary Table S4). H6 (AutoElicit on MIMIC-IV) was not run (Section 2.5).
+(Supplementary Table S4). H6 passed in both generations (Section 3.7).
 
 ### 3.3 How many real patients the simulator is worth
 
@@ -297,6 +340,13 @@ calibration slope from 0.77–0.81 (simulator only) to 0.91–0.95, against 0.56
 models trained on the same 50 patients, and gave a better Brier score than real-only models in
 all ten cohorts (H5).
 
+Keeping the synthetic patients when all real patients are available (arm M, H7, added after
+H1–H5 were known) passed in both generations: training on all real patients plus as many simulated ones gained
++0.011 (0.002 to 0.019) AUROC over real-only training in generation 2 and +0.009 (0.001 to 0.017) in
+generation 3 (means 0.776–0.778 against 0.767), and did not differ from continued
+training (−0.002 (−0.012 to 0.008); −0.001 (−0.009 to 0.006)). Calibration did not differ from real-only
+training (Brier −0.001 (−0.002 to 0.001)).
+
 ### 3.5 Stability across generations and controls
 
 Simulator-only AUROC varied little between the three independent generations: the largest range
@@ -316,7 +366,47 @@ breast cancer the simulator reached 0.989, equal to the best published AutoElici
 hypothyroidism dataset it reached 1.000 against 0.995 (Figure 4). Continued training on 20–40
 heart disease patients lowered the AUROC (0.846 at n = 20); recalibration did not.
 
-### 3.7 External benchmark check
+### 3.7 AutoElicit on the MIMIC-IV tasks
+
+Run through the API with the same LLM (Section 2.5), AutoElicit's prior alone reached a mean
+AUROC of 0.762 in the ten disease cohorts, against 0.764 for the simulator alone
+(paired difference simulator − AutoElicit +0.002 (−0.015 to 0.019); generation 3 +0.002 (−0.009 to 0.013)). Without
+real data its predictions were poorly calibrated: the N(0, 1) intercept prior centres the
+predicted risk near 50% (mean predicted risk 0.49), and the Brier score across the 14
+tasks was 0.240 against 0.113 for the simulator. H6 passed in both generations: generation 2
+−0.127 (−0.155 to −0.098), generation 3 −0.127 (−0.155 to −0.100). With 50 real patients, continued training of the simulator and AutoElicit did not differ
+in discrimination (0.750 against 0.759; −0.009 (−0.022 to 0.005)), and with all
+patients continued training and AutoElicit did not differ (0.780 against
+0.775; +0.005 (−0.007 to 0.018)). With the 52 YAIB variables, the simulator reached
+0.787 without data against 0.738 for AutoElicit, and with all patients
+0.872 against 0.778, where the tree model can use interactions and
+missingness that a linear model cannot. In the sensitivity analysis with sub-agent instances as
+the LLM client and 10 instead of 100 prompt pairs (deviation D4; 13 tasks), H6 passed in both
+generations (−0.121 (−0.147 to −0.095); −0.122 (−0.147 to −0.096)) and the AUROC
+comparisons were similar (Supplementary Table S5). AutoElicit's own evaluation starts at two
+labelled patients, so its calibration without any patient is outside the setting it was
+designed for; we report it because it is the use case of a knowledge-only model.
+
+### 3.8 Rules or rows (H8)
+
+When the same LLM wrote the patients directly instead of writing a simulator (arm R, H8, added
+after H1–H5 were known), each of the 10 calls per task returned close to the 100 requested rows
+(978 to 997 usable rows per cohort; few duplicates). At equal size, a model trained on
+the simulator's rows discriminated no better than one trained on the written rows: H8
+did not pass in either generation (AUROC simulator subsample − written rows +0.031 (−0.007 to 0.069) in generation 2,
++0.009 (−0.015 to 0.033) in generation 3; means 0.747 and 0.744 against 0.717 and
+0.736). The simulator's rows were better calibrated (Brier −0.022 (−0.036 to −0.008) and
+−0.020 (−0.032 to −0.008)). This is not explained by the outcome rate, which the written rows and the
+simulators missed by similar amounts (mean absolute error 4.5 and 4.0 percentage
+points). The larger difference was scale: the simulator's
+20,000 patients gained +0.047 (0.014 to 0.080) and +0.028 (0.005 to 0.051) AUROC over the written rows, and
++0.017 (0.002 to 0.031) and +0.019 (0.013 to 0.026) over its own subsample of the same size as the written
+rows. Writing rows scales with cost: about 1,000 rows per cohort cost roughly US$0.8 through the
+batch API, so 20,000 would cost about 20 times more for each task and generation, and for the
+52-variable YAIB task most calls did not finish within the output limit (300 and 100 usable
+rows; not used in H8). Writing a simulator is done once per task.
+
+### 3.9 External benchmark check
 
 Our extraction of the YAIB mortality task with its 52 variables on MIMIC-IV 2.2 gave a real-data
 AUROC of 0.875 with all patients, against 0.877 published by YAIB. The official YAIB pipeline, run on MIMIC-IV 3.1
@@ -342,7 +432,12 @@ training with very few patients slightly erodes the simulator; recalibration is 
 the first few dozen patients, and continued training pays off from a few hundred. Third, on
 AutoElicit's own benchmark, with its published numbers, the simulator was better on heart
 disease and tied on breast cancer; both datasets are public and well known, so memorisation
-cannot be excluded for either method.
+cannot be excluded for either method. Fourth, on the MIMIC-IV tasks AutoElicit with the same LLM
+ranked patients as well as the simulator: both methods capture the direction and strength of
+single effects, and the simulator's advantage lies in what a linear prior cannot express, namely
+the outcome rate (calibration without data), interactions and missingness (the 52-variable
+task). Fifth, against rows written directly by the same LLM, the simulator's value lies in
+calibration and scale rather than in ranking at equal size.
 
 **Relation to prior work.** Knowledge-based priors [Capstick 2025; Gouk & Gao 2024], LLM-written
 structural models outside medicine [Hod 2025] and LLM-generated rows [Törnqvist 2025] each cover
@@ -355,9 +450,12 @@ data usable by tree models that exploit informative missingness.
 knowledge may be about MIMIC itself. An unpublished dataset is the decisive test; the companion
 study on Brazilian public health data is a partial answer. (2) A single LLM. (3) Our 21-variable
 extraction is not the YAIB hourly time series. (4) Two disease cohorts had fewer than 50 deaths.
-(5) AutoElicit was compared on its own datasets rather than on MIMIC-IV, because a faithful run
-needs API access with fixed temperature. (6) Several confirmatory instances wrote temporary files
+(5) On MIMIC-IV, AutoElicit ran with the same LLM as the simulators rather than the LLMs of its
+original evaluation, and without temperature 0.1, which that model does not accept; the
+comparison with the authors' published LLMs is the one on their own benchmark. (6) Several confirmatory instances wrote temporary files
 outside their folder; excluding those that listed the folder did not change any conclusion.
+(7) H7 and H8 were added after the results of H1–H5 were known; their tests were fixed before
+the new arms were run, but they are not part of the frozen plan.
 
 ## 6. Conclusion
 
@@ -368,9 +466,11 @@ retrained on the first few dozen patients, and it does not hurt when abundant da
 ## Figures
 
 - **Figure 1.** AUROC by number of real patients, per task (`resultados/figuras/paper_curvas.png`).
-- **Figure 2.** Pre-specified hypotheses: paired differences per task with Nadeau–Bengio 95% CI, generations 2 and 3 (`paper_hipoteses_g2.png`, `paper_hipoteses_g3.png`).
+- **Figure 2.** Hypotheses H1–H8 (H7 and H8 added): paired differences per task with Nadeau–Bengio 95% CI, generations 2 and 3 (`paper_hipoteses_g2.png`, `paper_hipoteses_g3.png`).
 - **Figure 3.** Simulator-only AUROC by task and generation (`paper_geracoes.png`).
 - **Figure 4.** Comparison with AutoElicit on its own benchmark (`paper_autoelicit_benchmark.png`).
+- **Supplementary Table S5.** AutoElicit on the MIMIC-IV tasks, main (API, 100 prompt pairs) and sensitivity (sub-agent client, 10 pairs) analyses (`resultados/tabelas/autoelicit_mimic.csv`).
+- **Supplementary Table S6.** Rows written by the LLM: usable rows, duplicates, outcome rate and empty cells per task (`geracao/linhas_llm/resumo_linhas.json`).
 
 ## References
 

@@ -4,16 +4,22 @@ H2,1,auroc,T2(50) - A(50),10,0.0941,0.0724,0.1157,10.0,True,confirmada
 H3,1,auroc,T2(todos) - A(todos),10,0.0164,0.0043,0.0286,8.0,True,confirmada
 H4,1,auroc,T2(50) - C(50),10,0.0704,0.0557,0.0852,10.0,True,confirmada
 H5,1,brier,T1(50) - A(50),10,-0.0146,-0.0198,-0.0094,0.0,True,confirmada
-H6,1,brier,B(0) - AE(0),0,,,,,,sem dado
+H6,1,brier,B(0) - AE(0),14,-0.1299,-0.1551,-0.1046,0.0,True,confirmada
+H7,1,auroc,M(todos) - A(todos),0,,,,,,confirmada
+H8,1,auroc,B_R(0) - R(0),0,,,,,,nao confirmada
 H1,2,auroc,B(0) - A(50),10,0.1074,0.077,0.1379,10.0,True,confirmada
 H2,2,auroc,T2(50) - A(50),10,0.0935,0.0667,0.1202,10.0,True,confirmada
 H3,2,auroc,T2(todos) - A(todos),10,0.013,-0.0024,0.0284,7.0,True,confirmada
 H4,2,auroc,T2(50) - C(50),10,0.0699,0.0468,0.0929,10.0,True,confirmada
 H5,2,brier,T1(50) - A(50),10,-0.0139,-0.0195,-0.0083,0.0,True,confirmada
-H6,2,brier,B(0) - AE(0),0,,,,,,sem dado
+H6,2,brier,B(0) - AE(0),14,-0.1266,-0.1548,-0.0985,0.0,True,confirmada
+H7,2,auroc,M(todos) - A(todos),10,0.0106,0.0023,0.0189,8.0,True,confirmada
+H8,2,auroc,B_R(0) - R(0),10,0.0307,-0.0073,0.0687,6.0,False,nao confirmada
 H1,3,auroc,B(0) - A(50),10,0.1073,0.0812,0.1333,10.0,True,confirmada
 H2,3,auroc,T2(50) - A(50),10,0.0919,0.0708,0.113,10.0,True,confirmada
 H3,3,auroc,T2(todos) - A(todos),10,0.0103,0.0028,0.0178,9.0,True,confirmada
 H4,3,auroc,T2(50) - C(50),10,0.0683,0.0521,0.0844,10.0,True,confirmada
 H5,3,brier,T1(50) - A(50),10,-0.0145,-0.0198,-0.0092,0.0,True,confirmada
-H6,3,brier,B(0) - AE(0),0,,,,,,sem dado
+H6,3,brier,B(0) - AE(0),14,-0.1274,-0.1549,-0.0998,0.0,True,confirmada
+H7,3,auroc,M(todos) - A(todos),10,0.0088,0.0005,0.0171,8.0,True,confirmada
+H8,3,auroc,B_R(0) - R(0),10,0.0086,-0.0154,0.0327,6.0,False,nao confirmada

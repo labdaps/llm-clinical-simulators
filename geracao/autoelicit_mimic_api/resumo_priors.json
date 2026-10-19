@@ -1,0 +1,86 @@
+{
+ "01_sepse": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 1,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "02_iam": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 2,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "03_ic": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "04_pneumonia": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 2,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "05_hda": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 3,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "06_tep": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 6,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "07_cirrose": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "08_avci": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 1,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "09_hic": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "10_tce": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 4,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "11_readm30": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 1,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "12_los7": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 0,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "13_uti_geral": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 4,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ },
+ "14_uti_geral_yaib": {
+  "pares": 100,
+  "respostas_do_lote_com_intercepto": 1,
+  "tentativas_extras": 0,
+  "max_tentativas_num_par": 1
+ }
+}

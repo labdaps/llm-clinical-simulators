@@ -72,4 +72,26 @@ de fisiologia de UTI. Uma falha de H1 aqui não contradiz o MIMIC; delimita onde
 
 ## 7. Desvios
 
-Nenhum até agora.
+**B2 (18/10/2026, depois dos resultados de H1–H5 e antes de qualquer resultado do AutoElicit no
+Brasil): acrescenta a H6.** Para que o pipeline seja o mesmo do MIMIC (desvio D5 de
+`02_plano_confirmatorio.md`), o AutoElicit roda nas 7 tarefas com o mesmo cliente: pacote dos
+autores montando cada chamada, `claude-opus-5-5` pela API de lotes, reformulações pela própria
+LLM, grade de 10 × 10 = 100 pares, retirada da chave de intercepto antes da leitura, um par por
+vez, mistura com pesos Dirichlet(1), NUTS validado, n = 0, 50 e todos nas mesmas dobras. Prompts
+no molde do original, com população, desfecho e momento da predição de cada `dicionario.md`.
+Como no `datasets.py` dos autores, entram só variáveis numéricas e binárias com a codificação no
+nome; cada variável nominal (raça, região, UF, grupo diagnóstico, CID, estado civil) vira
+indicadoras 0/1 com a primeira categoria como referência, em vez de ser descartada.
+
+| | Comparação | Confirmada se |
+|---|---|---|
+| H6 | Brier B − AE(0), 7 tarefas | IC 95% superior < 0 |
+
+Mesma regra de g1 e g2. Como foi acrescentada depois dos resultados de H1–H5 (mas antes dos do
+AutoElicit), é relatada como hipótese acrescentada, não como parte do plano original.
+
+**B3 (18/10/2026, antes de qualquer resultado dos braços M e R): H7 e H8.** As mesmas duas
+hipóteses acrescentadas no MIMIC (desvio D6 de `02_plano_confirmatorio.md`), com as mesmas
+regras, nas 7 tarefas e nas gerações 1 e 2: H7, AUROC M(todos) − A(todos) com limite inferior
+> 0; H8, AUROC B_R(0) − R(0) com limite inferior > 0, sendo R as linhas escritas diretamente
+pela LLM a partir do mesmo `dicionario.md` (10 × 100 por tarefa e geração).

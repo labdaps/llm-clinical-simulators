@@ -55,6 +55,54 @@ def roda(tarefa: str, geracao: int) -> pd.DataFrame:
     return por_fold
 
 
+def roda_ae(tarefa: str, so_folds: set | None = None) -> pd.DataFrame:
+    """Braco AutoElicit (desvio B2), n = 0, 50 e todos; nao depende do simulador, entao fica na
+    geracao 1. `so_folds` divide a tarefa entre processos (mesmas dobras e subamostras)."""
+    import autoelicit_brasil as ab
+    real = coorte(tarefa)
+    cols = [c for c in real.columns if c != "outcome"]
+    _, _, binaria = ab.variaveis(tarefa)
+    priors = np.load(ab.pasta(tarefa) / "priors.npy")
+    sint = pd.read_csv(sl.GERACAO / "brasil" / "g1" / tarefa / "sint.csv")  # nao usado pelo braco AE
+    por_fold = sl.avalia_tarefa(real, sint[cols + ["outcome"]], None, bracos=("AE",),
+                                ae=(priors, binaria, ab.desenho(tarefa, cols)), so_folds=so_folds)
+    por_fold.insert(0, "geracao", 1)
+    por_fold.insert(0, "tarefa", tarefa)
+    por_fold["n_coorte"] = len(real)
+    sufixo = "" if so_folds is None else f"__folds_{min(so_folds)}-{max(so_folds)}"
+    (SAIDA / "g1").mkdir(parents=True, exist_ok=True)
+    por_fold.to_csv(SAIDA / "g1" / f"{tarefa}__AE{sufixo}.csv", index=False)
+    return por_fold
+
+
+def roda_mr(tarefa: str, geracao: int, braco: str) -> pd.DataFrame:
+    """H7 (braco M) ou H8 (bracos R e B_R), desvio B3."""
+    real = coorte(tarefa)
+    cols = [c for c in real.columns if c != "outcome"]
+    sint = pd.read_csv(sl.GERACAO / "brasil" / f"g{geracao}" / tarefa / "sint.csv")[cols + ["outcome"]]
+    if braco == "M":
+        por_fold = sl.avalia_tarefa(real, sint, None, bracos=("M",))
+    else:
+        linhas = pd.read_csv(sl.GERACAO / "linhas_llm" / "brasil" / f"g{geracao}" / f"{tarefa}.csv")
+        por_fold = sl.avalia_linhas(real, sint, linhas)
+    por_fold.insert(0, "geracao", geracao)
+    por_fold.insert(0, "tarefa", tarefa)
+    por_fold["n_coorte"] = len(real)
+    por_fold.to_csv(SAIDA / f"g{geracao}" / f"{tarefa}__{braco}.csv", index=False)
+    return por_fold
+
+
 if __name__ == "__main__":
-    roda(sys.argv[1], int(sys.argv[2]))
-    print(sys.argv[1], "g" + sys.argv[2], "ok")
+    if sys.argv[2] in ("M", "R"):
+        roda_mr(sys.argv[1], int(sys.argv[3]), sys.argv[2])
+        print(sys.argv[1], sys.argv[2], "g" + sys.argv[3], "ok")
+    elif sys.argv[2] == "AE":
+        so = None
+        if len(sys.argv) > 3:
+            a, b = map(int, sys.argv[3].split("-"))
+            so = set(range(a, b + 1))
+        roda_ae(sys.argv[1], so)
+        print(sys.argv[1], "AE ok")
+    else:
+        roda(sys.argv[1], int(sys.argv[2]))
+        print(sys.argv[1], "g" + sys.argv[2], "ok")

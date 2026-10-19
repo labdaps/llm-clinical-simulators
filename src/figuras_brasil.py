@@ -46,8 +46,8 @@ def curvas():
 
 
 def hipoteses():
-    fig, axs = plt.subplots(1, 5, figsize=(22, 4.5))
-    for ax, (rot, a, b, met, tarefas, _) in zip(axs, cb.HIPOTESES_BR):
+    fig, axs = plt.subplots(2, 4, figsize=(22, 9))
+    for ax, (rot, a, b, met, tarefas, _) in zip(axs.ravel(), cb.HIPOTESES_BR):
         for g, mk, cor in ((1, "o", "#333"), (2, "s", "#888")):
             d = cb.carrega(g)
             r, por = cf.dif_entre_tarefas(d, tarefas, a, b, met)
@@ -62,7 +62,7 @@ def hipoteses():
         ax.set_yticks(list(range(len(tarefas)))[::-1] + [-1.5])
         ax.set_yticklabels([NOMES[t] for t in tarefas] + ["Mean (95% CI)"], fontsize=7)
         ax.set_title(f"{rot}: {met.upper()} {a[0]}({a[1]}) − {b[0]}({b[1]})", fontsize=9); ax.grid(axis="x", alpha=0.3)
-    axs[0].legend(fontsize=7)
+    axs[0, 0].legend(fontsize=7)
     fig.tight_layout(); fig.savefig(fc.FIG / "brasil_hipoteses.png", dpi=200); plt.close(fig)
 
 

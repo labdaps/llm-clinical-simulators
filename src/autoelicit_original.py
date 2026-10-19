@@ -230,8 +230,10 @@ class ClaudeOutputs:
 
     def get_result(self, messages):
         system = "\n".join(m["content"] for m in messages if m["role"] == "system")
-        corpo = {"model": self.model_id, "max_tokens": self.max_tokens, "temperature": self.temperature,
+        corpo = {"model": self.model_id, "max_tokens": self.max_tokens,
                  "messages": [m for m in messages if m["role"] != "system"]}
+        if self.temperature is not None:  # claude-opus-5-5 nao aceita temperature (desvio D5)
+            corpo["temperature"] = self.temperature
         if system:
             corpo["system"] = system
         req = urllib.request.Request(
@@ -301,6 +303,11 @@ def descricao(tarefa: str) -> dict:
         alvo = {"ICU stay of 7 days or less": 0, "ICU stay longer than 7 days": 1}
     else:
         raise ValueError(tarefa)
+    return textos(evento, quem, entradas, alvo)
+
+
+def textos(evento: str, quem: str, entradas: str, alvo: dict) -> dict:
+    """Papel de sistema e pedido do usuario no molde dos arquivos do original."""
     tarefa_txt = f"predicting {evento} in {quem} from {entradas}"
     sistema = (
         "\nYou are a simulator of a logistic regression predictive model \n"
@@ -404,7 +411,8 @@ def elicita(tarefa: str) -> np.ndarray:
 
 
 def le_priors(tarefa: str) -> np.ndarray | None:
-    arq = GERACAO / "painel" / tarefa / "autoelicit" / "priors.npy"
+    # AE_PRIORS=autoelicit_aproximado le os priors da rodada com subagentes (desvio D4)
+    arq = GERACAO / "painel" / tarefa / os.environ.get("AE_PRIORS", "autoelicit") / "priors.npy"
     return np.load(arq) if arq.exists() else None
 
 
@@ -437,6 +445,20 @@ class AutoElicit:
 
     def predict(self, X):
         return preve(self.amostras, self._z(np.asarray(X, float)))
+
+
+class ComDesenho:
+    """AutoElicit sobre X transformado (indicadoras das variaveis nominais nas tarefas brasileiras)."""
+
+    def __init__(self, modelo, f):
+        self.modelo, self.f = modelo, f
+
+    def fit(self, X, y, X_ref=None):
+        self.modelo.fit(self.f(X), y, X_ref=None if X_ref is None else self.f(X_ref))
+        return self
+
+    def predict(self, X):
+        return self.modelo.predict(self.f(X))
 
 
 if __name__ == "__main__":

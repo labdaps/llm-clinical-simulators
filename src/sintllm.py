@@ -435,6 +435,7 @@ BRACOS = {
 }
 TAMANHOS = [25, 50, 100, 200, 400, 800, 1600, None]  # None = todo o fold de treino
 AE_TAMANHOS = {"50", "todos"}  # AutoElicit no MIMIC: n = 0, 50 e todos (desvio D4)
+M_TAMANHOS = {"todos"}         # real + sintetico 1:1 so com todos os pacientes (H7, desvio D6)
 
 # Hiperparametros fixos: usados so no notebook 02, para comparar as versoes do sintetico.
 PARAMS = {"objective": "binary:logistic", "eta": 0.05, "max_depth": 3, "min_child_weight": 1,
@@ -619,6 +620,14 @@ def copula(X, y, m, rng):
 N_COPULA = 2000
 
 
+def _mistura(Xs, ys, rng):
+    """Braco M: acrescenta ao treino o mesmo numero de pacientes do simulador (no maximo todos)."""
+    def f(X, y):
+        idx = rng.choice(len(ys), min(len(y), len(ys)), replace=False)
+        return np.vstack([X, Xs[idx]]), np.concatenate([y, ys[idx]])
+    return f
+
+
 def _aumenta(rng):
     def f(X, y):
         Xs, ys = copula(X, y, N_COPULA, rng)
@@ -629,7 +638,7 @@ def _aumenta(rng):
 def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | None = None,
                   tamanhos=TAMANHOS, repeticoes: int = 5, k: int = 5, semente: int = 0,
                   bracos=("S", "B", "A", "T1", "T2"), prior: dict | None = None,
-                  ae: tuple | None = None) -> pd.DataFrame:
+                  ae: tuple | None = None, so_folds: set | None = None) -> pd.DataFrame:
     """Validacao cruzada estratificada repetida; devolve uma linha por (fold, braco, n).
 
     O sintetico e fixo e fica fora do laco. Em cada fold de teste (sempre pacientes reais):
@@ -639,6 +648,7 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
       P   prior elicitado pela LLM (PriorLLM, adaptacao nossa), sem dado e atualizado com n reais
       AE  AutoElicit original (autoelicit_original.py); `ae` = (priors, binarias)
       C   XGBoost em n reais + 2.000 pacientes de uma copula gaussiana ajustada nesses n
+      M   XGBoost em todos os reais + o mesmo numero de pacientes do simulador (H7)
     Os hiperparametros de B, A, T2 e C sao escolhidos por `busca`; o fold de teste nunca participa.
     A selecao `bracos` nao altera as dobras nem as subamostras (mesma semente).
     """
@@ -652,9 +662,14 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
         booster_s = treina(Xs, ys, g_s, k_s)
     rng_cop = np.random.default_rng(semente + 2)
     rng_ae = np.random.default_rng(semente + 3)
+    rng_mix = np.random.default_rng(semente + 4)
     if "AE" in bracos:
         from autoelicit_original import AutoElicit
-        novo_ae = lambda: AutoElicit(ae[0], ae[1], rng_ae)
+        if len(ae) > 2:  # ae[2]: leva X cru ao desenho do AutoElicit (indicadoras das nominais)
+            from autoelicit_original import ComDesenho
+            novo_ae = lambda: ComDesenho(AutoElicit(ae[0], ae[1], rng_ae), ae[2])
+        else:
+            novo_ae = lambda: AutoElicit(ae[0], ae[1], rng_ae)
     escore = escore_sinais(real, sint, sinais) if sinais is not None else None
 
     rng = np.random.default_rng(semente)
@@ -667,18 +682,24 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
         for kf in range(k):
             f = rep * k + kf
             te, tr = np.where(fold == kf)[0], np.where(fold != kf)[0]
+            # so_folds: so estas dobras sao avaliadas (dobras em processos paralelos). As
+            # particoes e subamostras sao sorteadas igual para todas; o MCMC ganha semente por dobra.
+            ativo = so_folds is None or f in so_folds
+            if so_folds is not None:
+                rng_ae = np.random.default_rng([semente + 3, f])
+                rng_mix = np.random.default_rng([semente + 4, f])
             dte, yte = _dm(X[te]), y[te]
             lp_te = booster_s.predict(dte, output_margin=True) if usa_sint else None
-            if "AE" in bracos:
+            if ativo and "AE" in bracos:
                 linhas.append({"fold": f, "braco": "AE", "n": "0",
                                **metricas(yte, novo_ae().fit(X[tr][:0], y[:0], X_ref=X[tr]).predict(X[te]))})
-            if "P" in bracos and prior is not None:
+            if ativo and "P" in bracos and prior is not None:
                 linhas.append({"fold": f, "braco": "P", "n": "0",
                                **metricas(yte, PriorLLM(prior, cols).fit().predict(X[te]))})
-            if escore is not None and "S" in bracos:
+            if ativo and escore is not None and "S" in bracos:
                 linhas.append({"fold": f, "braco": "S", "n": "0", "auroc": auroc(yte, escore[te]),
                                "auprc": auprc(yte, escore[te])})
-            if "B" in bracos:
+            if ativo and "B" in bracos:
                 linhas.append({"fold": f, "braco": "B", "n": "0", "prof": g_s["max_depth"], "arvores": k_s,
                                **metricas(yte, sigmoide(lp_te))})
             for n in tamanhos:
@@ -693,6 +714,8 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                                           rng.choice(neg, n - n_pos, replace=False)])
                 rot = "todos" if n is None else str(n)
                 Xn, yn = X[idx], y[idx]
+                if not ativo:
+                    continue
 
                 if "A" in bracos:
                     g_a, k_a = busca(Xn, yn, rng_int, ARVORES)
@@ -712,6 +735,12 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                 if "AE" in bracos and rot in AE_TAMANHOS:
                     linhas.append({"fold": f, "braco": "AE", "n": rot,
                                    **metricas(yte, novo_ae().fit(Xn, yn).predict(X[te]))})
+                if "M" in bracos and rot in M_TAMANHOS:
+                    mistura = _mistura(Xs, ys, rng_mix)
+                    g_m, k_m = busca(Xn, yn, rng_int, ARVORES_SINT, aumenta=mistura)
+                    Xm, ym = mistura(Xn, yn)
+                    linhas.append({"fold": f, "braco": "M", "n": rot, "prof": g_m["max_depth"], "arvores": k_m,
+                                   **metricas(yte, treina(Xm, ym, g_m, k_m).predict(dte))})
                 if "C" in bracos:
                     aumenta = _aumenta(rng_cop)
                     g_c, k_c = busca(Xn, yn, rng_int, ARVORES, aumenta=aumenta)
@@ -808,7 +837,7 @@ def carrega_resultados(tarefas=None) -> pd.DataFrame:
 CONFIRMATORIO = RESULTADOS / "confirmatorio"
 
 
-def confirma(tarefa: str, geracao: int, bracos: tuple) -> pd.DataFrame:
+def confirma(tarefa: str, geracao: int, bracos: tuple, so_folds: set | None = None) -> pd.DataFrame:
     """Rodada confirmatoria (docs/02_plano_confirmatorio.md): grava as metricas POR DOBRA,
     para os testes pareados. Mesmas dobras e subamostras de sempre (semente 0)."""
     real, sint, sinais = carrega_tarefa(tarefa, geracao)
@@ -818,18 +847,45 @@ def confirma(tarefa: str, geracao: int, bracos: tuple) -> pd.DataFrame:
         cols, _, binaria = variaveis(tarefa)
         assert cols == [c for c in real.columns if c != "outcome"]
         ae = (le_priors(tarefa), binaria)
-    por_fold = avalia_tarefa(real, sint, sinais, bracos=bracos, prior=le_prior(tarefa), ae=ae)
+    por_fold = avalia_tarefa(real, sint, sinais, bracos=bracos, prior=le_prior(tarefa), ae=ae, so_folds=so_folds)
     por_fold.insert(0, "geracao", geracao)
     por_fold.insert(0, "tarefa", tarefa)
     por_fold["fonte_real"] = REAL.name  # rastreabilidade: qual extracao (versao do MIMIC) foi usada
     pasta = CONFIRMATORIO / f"g{geracao}"
     pasta.mkdir(parents=True, exist_ok=True)
-    por_fold.to_csv(pasta / f"{tarefa}__{'_'.join(bracos)}.csv", index=False)
+    sufixo = "" if so_folds is None else f"__folds_{min(so_folds)}-{max(so_folds)}"
+    por_fold.to_csv(pasta / f"{tarefa}__{'_'.join(bracos)}{sufixo}.csv", index=False)
+    return por_fold
+
+
+def avalia_linhas(real: pd.DataFrame, sint: pd.DataFrame, linhas: pd.DataFrame) -> pd.DataFrame:
+    """H8: R = XGBoost nas linhas escritas pela LLM; B_R = o mesmo numa subamostra do simulador
+    do mesmo tamanho (semente 0). So n = 0; mesmas dobras dos outros bracos."""
+    cols = [c for c in real.columns if c != "outcome"]
+    r = avalia_tarefa(real, linhas[cols + ["outcome"]], None, bracos=("B",)).assign(braco="R")
+    sub = sint[cols + ["outcome"]].sample(len(linhas), random_state=0)
+    b = avalia_tarefa(real, sub, None, bracos=("B",)).assign(braco="B_R")
+    out = pd.concat([r, b], ignore_index=True)
+    out["n_linhas"] = len(linhas)
+    return out
+
+
+def confirma_linhas(tarefa: str, geracao: int) -> pd.DataFrame:
+    real, sint, _ = carrega_tarefa(tarefa, geracao)
+    linhas = pd.read_csv(GERACAO / "linhas_llm" / "mimic" / f"g{geracao}" / f"{tarefa}.csv")
+    por_fold = avalia_linhas(real, sint, linhas)
+    por_fold.insert(0, "geracao", geracao)
+    por_fold.insert(0, "tarefa", tarefa)
+    por_fold["fonte_real"] = REAL.name
+    por_fold.to_csv(CONFIRMATORIO / f"g{geracao}" / f"{tarefa}__R.csv", index=False)
     return por_fold
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "extrai_yaib":
+    if sys.argv[1] == "linhas":
+        confirma_linhas(sys.argv[2], int(sys.argv[3]))
+        print(sys.argv[2], "g" + sys.argv[3], "R ok")
+    elif sys.argv[1] == "extrai_yaib":
         print(extrai_yaib().to_string())
     elif sys.argv[1] == "extrai":
         print(extrai_coortes().to_string())
@@ -837,7 +893,11 @@ if __name__ == "__main__":
         acrescenta_bracos(sys.argv[2], tuple(sys.argv[3].split(",")) if len(sys.argv) > 3 else ("P", "C"))
         print(sys.argv[2], "ok")
     elif sys.argv[1] == "confirma":
-        confirma(sys.argv[2], int(sys.argv[3]), tuple(sys.argv[4].split(",")))
+        so = None
+        if len(sys.argv) > 5:  # dobras a-b, para dividir uma tarefa entre processos
+            a, b = map(int, sys.argv[5].split("-"))
+            so = set(range(a, b + 1))
+        confirma(sys.argv[2], int(sys.argv[3]), tuple(sys.argv[4].split(",")), so)
         print(sys.argv[2], "g" + sys.argv[3], sys.argv[4], "ok")
     elif sys.argv[1] == "avalia":
         avalia_e_grava(sys.argv[2])
