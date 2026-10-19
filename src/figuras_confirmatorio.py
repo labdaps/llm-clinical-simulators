@@ -74,7 +74,7 @@ def fig_hipoteses(g: int):
     plt.close(fig)
 
 
-def fig_curvas(gs):
+def fig_curvas(gs, arquivo="paper_curvas.png"):
     d = {g: cf.carrega(g) for g in gs}
     tarefas = [t for t in cf.TODAS if (d[gs[0]]["tarefa"] == t).any()]
     ncol = 4
@@ -108,7 +108,7 @@ def fig_curvas(gs):
     fig.supxlabel("Real patients in training (n)")
     fig.supylabel("AUROC on real patients")
     fig.tight_layout()
-    fig.savefig(FIG / "paper_curvas.png", dpi=200)
+    fig.savefig(FIG / arquivo, dpi=200)
     plt.close(fig)
 
 

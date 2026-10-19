@@ -241,6 +241,17 @@ A pedido do autor, para que a geração seja reproduzível num artigo publicado,
 gerações confirmatórias, com H1–H8 e H7b e as mesmas regras; g2 e g3 (subagentes) passam a análise
 de sensibilidade.
 
+**D9 (19/10/2026): um simulador e uma elicitação na análise principal.** Por decisão do autor, a
+análise principal passa a usar **um simulador por tarefa**, o da primeira geração escrita pela API
+(MIMIC g4; Brasil g3), e **uma elicitação** do AutoElicit (a feita pela API, D5 e B2), em vez da
+regra de duas gerações. A geração foi escolhida **pela ordem**, não pelo resultado. A decisão veio
+depois de vistos os resultados das duas gerações da API no MIMIC; nelas, o veredito de todas as
+hipóteses foi o mesmo, de modo que a escolha não muda nenhuma conclusão do MIMIC. No Brasil, a
+decisão veio antes dos resultados finais da g3. A segunda geração da API e as gerações escritas
+pela interface ficam no material suplementar como análise de robustez. O AutoElicit passa a ser
+avaliado em toda a escada de pacientes reais (25, 50, 100, 200, 400, 800, 1.600 e todos), como o
+simulador; os tamanhos novos usam os mesmos priors (sem nova chamada à LLM).
+
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
 listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de

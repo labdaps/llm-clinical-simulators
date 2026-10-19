@@ -71,7 +71,7 @@ def roda_ae(tarefa: str, so_folds: set | None = None) -> pd.DataFrame:
     por_fold["n_coorte"] = len(real)
     sufixo = "" if so_folds is None else f"__folds_{min(so_folds)}-{max(so_folds)}"
     (SAIDA / "g1").mkdir(parents=True, exist_ok=True)
-    por_fold.to_csv(SAIDA / "g1" / f"{tarefa}__AE{sufixo}.csv", index=False)
+    por_fold.to_csv(SAIDA / "g1" / f"{tarefa}__AE{'_escada' if sl.AE_ESCADA else ''}{sufixo}.csv", index=False)
     return por_fold
 
 

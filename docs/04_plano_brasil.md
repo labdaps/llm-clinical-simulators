@@ -104,3 +104,8 @@ M20k(todos), limite inferior > 0 nas gerações 1 e 2.
 **B5 (19/10/2026, antes de qualquer chamada): gerações confirmatórias pela API.** Duas novas
 gerações (g3 e g4) pela API conforme `docs/06_protocolo_geracao_api.md`; passam a ser as
 confirmatórias; g1 e g2 (subagentes) passam a análise de sensibilidade.
+
+**B6 (19/10/2026, antes dos resultados finais da g3): um simulador e uma elicitação.** Como o D9 de
+`02_plano_confirmatorio.md`: a análise principal usa o simulador da primeira geração pela API (g3)
+e uma elicitação do AutoElicit; g4 e as gerações da interface ficam como robustez; o AutoElicit é
+avaliado em toda a escada de registros reais.

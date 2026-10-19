@@ -58,6 +58,11 @@ fechadas e arquivadas.
 - As gerações escritas pela interface (MIMIC g2 e g3; Brasil g1 e g2) passam a **análise de
   sensibilidade**, relatada ao lado; a geração 1 do MIMIC continua exploratória.
 
+## 5a. Alteração posterior (D9, B6)
+
+Depois de geradas as duas gerações, o autor decidiu usar na análise principal só a primeira (MIMIC
+g4; Brasil g3), escolhida pela ordem; a segunda fica como robustez no material suplementar.
+
 ## 6. Arquivamento e custo
 
 Para cada simulador: pedido completo, todas as respostas (incluindo as de correção), mensagens de

@@ -435,6 +435,10 @@ BRACOS = {
 }
 TAMANHOS = [25, 50, 100, 200, 400, 800, 1600, None]  # None = todo o fold de treino
 AE_TAMANHOS = {"50", "todos"}  # AutoElicit no MIMIC: n = 0, 50 e todos (desvio D4)
+# AE_ESCADA=1: o resto da escada de pacientes reais para o AutoElicit (25, 100 ... 1600), sem n = 0
+AE_ESCADA = os.environ.get("AE_ESCADA") == "1"
+if AE_ESCADA:
+    AE_TAMANHOS = {"25", "100", "200", "400", "800", "1600"}
 M_TAMANHOS = {"todos"}         # real + sintetico 1:1 so com todos os pacientes (H7, desvio D6)
 
 # Hiperparametros fixos: usados so no notebook 02, para comparar as versoes do sintetico.
@@ -694,7 +698,7 @@ def avalia_tarefa(real: pd.DataFrame, sint: pd.DataFrame, sinais: pd.Series | No
                 rng_mix = np.random.default_rng([semente + 4, f])
             dte, yte = _dm(X[te]), y[te]
             lp_te = booster_s.predict(dte, output_margin=True) if usa_sint else None
-            if ativo and "AE" in bracos:
+            if ativo and "AE" in bracos and not AE_ESCADA:
                 linhas.append({"fold": f, "braco": "AE", "n": "0",
                                **metricas(yte, novo_ae().fit(X[tr][:0], y[:0], X_ref=X[tr]).predict(X[te]))})
             if ativo and "P" in bracos and prior is not None:
@@ -863,7 +867,8 @@ def confirma(tarefa: str, geracao: int, bracos: tuple, so_folds: set | None = No
     pasta = CONFIRMATORIO / f"g{geracao}"
     pasta.mkdir(parents=True, exist_ok=True)
     sufixo = "" if so_folds is None else f"__folds_{min(so_folds)}-{max(so_folds)}"
-    por_fold.to_csv(pasta / f"{tarefa}__{'_'.join(bracos)}{sufixo}.csv", index=False)
+    nome = "_".join(bracos) + ("_escada" if AE_ESCADA else "")
+    por_fold.to_csv(pasta / f"{tarefa}__{nome}{sufixo}.csv", index=False)
     return por_fold
 
 
