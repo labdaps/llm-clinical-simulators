@@ -1,0 +1,2 @@
+# CSV sinteticos ficam byte a byte como gerados (o SHA-256 registrado tem de conferir)
+*.csv -text
