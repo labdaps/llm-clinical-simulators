@@ -248,7 +248,7 @@ intensive care result in a setting where labelled data are often scarce.
 ## References
 
 1. Companion paper: How many patients is a language model’s clinical knowledge worth? Knowledge-only simulators written by an LLM for tabular ICU prediction (this project, docs/03_manuscrito.md).
-2. Companion paper: BR-HealthBench, a benchmark of clinical prediction tasks built on public Brazilian health data (09_Projetos_Paralelos/Benchmark_Saude_BR).
+2. Companion paper: BR-HealthBench, a benchmark of clinical prediction tasks built on public Brazilian health data. https://github.com/victorovanimarchetti/BR-HealthBench
 3. Baqui P, et al. *Sci Rep* 2021;11:15591. doi:10.1038/s41598-021-95004-8.
 4. Capstick A, Krishnan RG, Barnaghi P. AutoElicit. *Proc ICML* 2025; PMLR 267:6746–6777.
 5. Cordeiro P, Martins M. *Rev Saúde Pública* 2018;52:69.
