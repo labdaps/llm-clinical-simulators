@@ -22,7 +22,7 @@ def tabela():
               "| AutoElicit | Brazil: real only | Simulator + continued training | Simulator + recalibration | AutoElicit |",
               "|---|---|---|---|---|---|---|---|---|"]
     for (_, x), (_, y) in zip(m.iterrows(), b.iterrows()):
-        n = rot.get(x["n_reais"], f"{int(x['n_reais']):,}")
+        n = rot[x["n_reais"]] if x["n_reais"] in rot else f"{int(x['n_reais']):,}"
         km = "" if x["tarefas"] == 10 else f" ({int(x['tarefas'])} cohorts)"
         linhas.append(f"| {n}{km} | {fmt(x['so_reais'])} | {fmt(x['continuado'])} | {fmt(x['recalibrado'])} | "
                       f"{fmt(x['autoelicit'])} | {fmt(y['so_reais'])} | {fmt(y['continuado'])} | {fmt(y['recalibrado'])} | "

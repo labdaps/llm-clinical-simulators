@@ -360,7 +360,21 @@ patients reached 0.680 and 0.618.
 
 **Table 4. AUROC along the ladder of real patients, main simulator** (mean over tasks with that *n*).
 
-<<ESCADA>>
+<!-- ESCADA -->
+| Real patients | MIMIC-IV: real only | Simulator + continued training | Simulator + recalibration | AutoElicit | Brazil: real only | Simulator + continued training | Simulator + recalibration | AutoElicit |
+|---|---|---|---|---|---|---|---|---|
+| 0 (no real patient) | — | 0.758 | 0.758 | 0.762 | — | 0.735 | 0.735 | 0.736 |
+| 25 | 0.633 | 0.749 | 0.719 | 0.756 | 0.590 | 0.721 | 0.709 | 0.737 |
+| 50 | 0.656 | 0.747 | 0.753 | 0.759 | 0.611 | 0.716 | 0.728 | 0.737 |
+| 100 | 0.701 | 0.757 | 0.758 | 0.765 | 0.642 | 0.722 | 0.735 | 0.738 |
+| 200 | 0.730 | 0.765 | 0.758 | 0.769 | 0.676 | 0.730 | 0.733 | 0.738 |
+| 400 (7 cohorts) | 0.734 | 0.758 | 0.749 | 0.754 | 0.709 | 0.739 | 0.735 | 0.740 |
+| 800 (5 cohorts) | 0.773 | 0.785 | 0.770 | 0.768 | 0.730 | 0.745 | 0.735 | 0.743 |
+| 1,600 (2 cohorts) | 0.796 | 0.805 | 0.785 | 0.784 | 0.745 | 0.752 | 0.735 | 0.746 |
+| all | 0.767 | 0.778 | 0.758 | 0.775 | 0.766 | 0.767 | 0.735 | 0.751 |
+
+At 0 real patients, both simulator columns show the simulator-only model. MIMIC-IV: ten disease cohorts (cohorts smaller than a given *n* drop out of that row). Brazil: seven tasks.
+<!-- /ESCADA -->
 
 With few real patients, continued training kept most of the simulator's advantage but stayed
 slightly below the simulator alone (MIMIC-IV 0.747 at *n* = 50 against 0.758): extra trees fitted
@@ -388,7 +402,7 @@ GPT-4-turbo, 0.855); on breast cancer it reached 0.989, equal to the best publis
 calibrated: its N(0, 1) intercept prior centres predicted risk near 50% (mean predicted risk 0.49 in
 MIMIC-IV), and its Brier score was 0.240 against 0.118 across the 14 MIMIC-IV tasks and 0.355 against
 0.108 in Brazil (comparison 6). Along the ladder (Table 4), AutoElicit was numerically above
-continued training of the simulator from 25 to about 200 real patients (MIMIC-IV −0.012 at *n* = 50,
+continued training of the simulator from 25 to 200 real patients in MIMIC-IV and up to 400 in Brazil (MIMIC-IV −0.012 at *n* = 50,
 interval crossing zero; Brazil −0.021, interval excluding zero) and tied with the recalibrated
 simulator, which calibrated better in MIMIC-IV (Brier −0.005 at *n* = 50). With more patients the
 simulator pulled ahead where the task is richer: with the 52 YAIB variables (0.782 against 0.738
