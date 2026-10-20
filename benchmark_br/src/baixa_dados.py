@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-DADOS = Path(os.environ.get("BENCH_BR_DADOS", RAIZ / "../../05_Dados_e_Modelos/Benchmark_Saude_BR")).resolve()
+DADOS = Path(os.environ.get("BENCH_BR_DADOS", RAIZ / "../../../05_Dados_e_Modelos/Benchmark_Saude_BR")).resolve()
 FTP = "ftp://ftp.datasus.gov.br/dissemin/publicos"
 S3 = "https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/SRAG"
 VERSAO_SIVEP = "23-03-2026"

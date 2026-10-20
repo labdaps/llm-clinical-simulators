@@ -1,7 +1,7 @@
 """Pipeline do simulador nas tarefas brasileiras (docs/04_plano_brasil.md).
 
 Mesma avaliacao do MIMIC (`sintllm.avalia_tarefa`), sobre as coortes do benchmark brasileiro
-(09_Projetos_Paralelos/Benchmark_Saude_BR). Grava metricas por dobra.
+(pasta benchmark_br/ deste repositorio). Grava metricas por dobra.
 
     python src/brasil.py <tarefa> <geracao>    -> resultados/brasil/g<geracao>/<tarefa>.csv
 """
@@ -17,7 +17,7 @@ import pandas as pd
 
 import sintllm as sl
 
-BENCH = Path(os.environ.get("BENCH_BR", sl.RAIZ / "../Benchmark_Saude_BR")).resolve()
+BENCH = Path(os.environ.get("BENCH_BR", sl.RAIZ / "benchmark_br")).resolve()
 sys.path.insert(0, str(BENCH / "src"))
 import tarefas as T  # noqa: E402
 

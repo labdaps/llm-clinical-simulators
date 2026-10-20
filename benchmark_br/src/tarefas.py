@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 RAIZ = Path(__file__).resolve().parents[1]
-DADOS = Path(os.environ.get("BENCH_BR_DADOS", RAIZ / "../../05_Dados_e_Modelos/Benchmark_Saude_BR")).resolve()
+DADOS = Path(os.environ.get("BENCH_BR_DADOS", RAIZ / "../../../05_Dados_e_Modelos/Benchmark_Saude_BR")).resolve()
 BRUTOS, COORTES = DADOS / "brutos", DADOS / "coortes"
 
 REGIAO = {"RO": "N", "AC": "N", "AM": "N", "RR": "N", "PA": "N", "AP": "N", "TO": "N",
