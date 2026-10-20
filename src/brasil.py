@@ -108,8 +108,30 @@ def roda_mn(tarefa: str, geracao: int, so_folds: set | None = None) -> pd.DataFr
     return por_fold
 
 
+def roda_grade(tarefa: str, geracao: int) -> pd.DataFrame:
+    """Figura descritiva (grade reais x sinteticos), como sintllm.confirma_grade: 5 dobras."""
+    real = coorte(tarefa)
+    cols = [c for c in real.columns if c != "outcome"]
+    pasta = sl.GERACAO / "brasil" / f"g{geracao}" / tarefa
+    sint = pd.read_csv(pasta / "sint.csv")[cols + ["outcome"]]
+    p100 = pd.read_csv(pasta / "sint_100k.csv")[cols + ["outcome"]]
+    rng = np.random.default_rng(0)
+    grade = {0: sint.iloc[:0], 20000: sint, 100000: p100}
+    for ns in (1000, 5000):
+        grade[ns] = sint.iloc[np.sort(rng.choice(len(sint), ns, replace=False))]
+    grade = {k: grade[k] for k in sl.GRADE_SINT}
+    por_fold = sl.avalia_tarefa(real, sint, None, bracos=("G",), grade=grade, so_folds=set(range(5)))
+    por_fold.insert(0, "geracao", geracao)
+    por_fold.insert(0, "tarefa", tarefa)
+    por_fold.to_csv(SAIDA / f"g{geracao}" / f"{tarefa}__GRADE.csv", index=False)
+    return por_fold
+
+
 if __name__ == "__main__":
-    if sys.argv[2] == "MN":
+    if sys.argv[2] == "GRADE":
+        roda_grade(sys.argv[1], int(sys.argv[3]))
+        print(sys.argv[1], "GRADE ok")
+    elif sys.argv[2] == "MN":
         so = None
         if len(sys.argv) > 4:
             a_, b_ = map(int, sys.argv[4].split("-"))

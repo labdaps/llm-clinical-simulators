@@ -82,15 +82,17 @@ def fig_curvas(gs, arquivo="paper_curvas.png"):
                             squeeze=False)
     for ax, t in zip(axs.ravel(), tarefas):
         n_todos = len(cf._serie(d[gs[0]], t, "A", "todos", "auroc"))
-        for b in ("A", "T2"):
+        for b in ("A", "T2", "AE"):
             for g in gs if b == "T2" else gs[:1]:
                 xs, ys = [], []
                 for n in ORDEM_N:
                     s = cf._serie(d[g], t, b, n, "auroc")
                     if len(s):
                         xs.append(ORDEM_N.index(n)); ys.append(s.mean())
+                if len(xs) < 2:
+                    continue
                 ax.plot(xs, ys, "-o", ms=2.5, color=COR[b], alpha=1 if g == gs[0] or b == "A" else 0.55,
-                        label=ROTULO[b] if g == gs[0] else None)
+                        label=ROTULO.get(b, "AutoElicit (prior updated with n real)") if g == gs[0] else None)
         for g in gs:
             s = cf._serie(d[g], t, "B", "0", "auroc")
             if len(s):
