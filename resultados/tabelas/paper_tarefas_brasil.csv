@@ -1,0 +1,8 @@
+tarefa,sinais,so_simulador,autoelicit_0,reais_50,continuado_50,autoelicit_50,reais_todos,continuado_todos,autoelicit_todos,equivalente_reais
+"COVID-19 death, adults (SIVEP)",0.691,0.742,0.767,0.668,0.736,0.765,0.785,0.784,0.773,400
+"COVID-19 death, under 20 (SIVEP)",0.719,0.751,0.743,0.624,0.727,0.749,0.803,0.803,0.773,800
+Influenza death 2024 (SIVEP),0.742,0.778,0.79,0.706,0.767,0.789,0.826,0.825,0.805,400
+Low birth weight (SINASC),0.656,0.724,0.729,0.545,0.698,0.727,0.737,0.739,0.732,1600
+"Death, 60+ cardiovascular (SIH)",0.615,0.696,0.695,0.564,0.672,0.692,0.71,0.709,0.711,todos
+TB loss to follow-up (SINAN),0.658,0.69,0.683,0.562,0.666,0.682,0.704,0.705,0.687,todos
+Visceral leishmaniasis death (SINAN),0.701,0.765,0.748,0.606,0.746,0.752,0.8,0.802,0.777,1600

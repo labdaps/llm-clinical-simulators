@@ -48,16 +48,16 @@ def curvas():
 def hipoteses():
     fig, axs = plt.subplots(3, 3, figsize=(18, 13))
     for ax, (rot, a, b, met, tarefas, _) in zip(axs.ravel(), cb.HIPOTESES_BR):
-        for g, mk, cor in ((1, "o", "#333"), (2, "s", "#888")):
+        for g, mk, cor in ((3, "o", "#333"), (4, "s", "#888")):  # geracoes pela API (principal = 3)
             d = cb.carrega(g)
             r, por = cf.dif_entre_tarefas(d, tarefas, a, b, met)
             if por.empty:
                 continue
-            y = np.arange(len(por))[::-1] + (0.15 if g == 1 else -0.15)
+            y = np.arange(len(por))[::-1] + (0.15 if g == 3 else -0.15)
             ax.errorbar(por["dif"], y, xerr=[por["dif"] - por["li"], por["ls"] - por["dif"]], fmt=mk, ms=3.5,
                         color=cor, ecolor=cor, capsize=2, label=f"generation {g}")
-            ax.errorbar([r["dif"]], [-1.5 + (0.15 if g == 1 else -0.15)], xerr=[[r["dif"] - r["li"]], [r["ls"] - r["dif"]]],
-                        fmt="D", color="#c0392b" if g == 1 else "#e8a19a", capsize=3)
+            ax.errorbar([r["dif"]], [-1.5 + (0.15 if g == 3 else -0.15)], xerr=[[r["dif"] - r["li"]], [r["ls"] - r["dif"]]],
+                        fmt="D", color="#c0392b" if g == 3 else "#e8a19a", capsize=3)
         ax.axvline(0, color="#555", lw=0.8)
         ax.set_yticks(list(range(len(tarefas)))[::-1] + [-1.5])
         ax.set_yticklabels([NOMES[t] for t in tarefas] + ["Mean (95% CI)"], fontsize=7)
