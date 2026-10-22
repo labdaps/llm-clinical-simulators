@@ -247,8 +247,7 @@ single AutoElicit elicitation for the main analysis; the second generation and t
 generations are reported as robustness, and every verdict is given for all of them (Table 5).
 Other departures (MIMIC-IV 2.2 instead of 3.1; AutoElicit through the API with the same LLM; the
 added comparisons; generation through the API with a pinned model instead of an agentic coding
-tool; the exploratory second LLM and the half-and-half mixture of two simulators) are listed with
-dates in Supplementary File S1.
+tool) are listed with dates in Supplementary File S1.
 
 ### 2.10 Data protection and availability
 
@@ -444,39 +443,6 @@ conclusions. Our extraction of the YAIB task with its 52 variables gave a real-d
 against 0.877 published by YAIB on MIMIC-IV 2.2, and the official YAIB pipeline run on MIMIC-IV 3.1
 gave 0.872–0.875.
 
-### 3.8 A second, smaller open LLM (exploratory)
-
-The same request, schema, validation and correction rule were given to an open model run locally,
-Gemma 4 12B instruct (4-bit quantised; reasoning off, temperature 0.2, seed 0). It wrote a valid
-simulator for all 14 MIMIC-IV tasks (9 at the first attempt) but for only 2 of the 7 Brazilian
-tasks: the other five programs still failed after two corrections, all with programming errors
-(probabilities not summing to one, blank fields cast to numbers, a misspelled variable name
-repeated after the error message). Its simulators overstated the outcome rate in 13 of 14 MIMIC-IV
-tasks, above 0.9 in four.
-
-**Table 6. Comparisons 1–6 with simulators written by a second LLM** (MIMIC-IV; exploratory).
-
-| | Comparison | Main simulator | Gemma 4 12B | Half main, half Gemma |
-|---|---|---|---|---|
-| 1 | Simulator only − real, *n* = 50 (AUROC) | **+0.102** | +0.014 (−0.021 to 0.050) | **+0.099** |
-| 2 | Continued training − real, *n* = 50 (AUROC) | **+0.090** | **+0.026** (0.000 to 0.052) | **+0.089** |
-| 3 | Continued training − real, all (AUROC) | **+0.011** | −0.002 (−0.011 to 0.006) | **+0.007** |
-| 4 | Continued training − copula, *n* = 50 (AUROC) | **+0.067** | +0.003 (−0.030 to 0.035) | **+0.066** |
-| 5 | Recalibrated − real, *n* = 50 (Brier) | **−0.014** | **−0.006** (−0.011 to −0.001) | **−0.014** |
-| 6 | Simulator only − AutoElicit, no real patient (Brier) | **−0.122** | +0.188 (0.024 to 0.352) | **−0.116** |
-
-Bold: rule met. The mixture takes 10,000 patients from each simulator (decided after the first Gemma results).
-
-With the smaller model the advantage largely disappeared: its simulator alone was not better than
-50 real patients nor than the copula, and only continued training and recalibration, which let the
-real patients decide how much to trust the simulator, kept a small gain. Paired on the same folds,
-it was below the main simulator by 0.100 AUROC with no real patient (0.044 to 0.157; better in 1 of
-14 tasks), 0.064 with 50 real patients and 0.012 with all of them. In the two Brazilian tasks it
-reached 0.702 and 0.711 without real patients, against 0.765 and 0.778. Mixing half of each
-simulator matched the main simulator (difference −0.004, −0.010 to 0.002, with no real patient, and
-0.000 with 50) and kept its calibration although half of its patients came from Gemma: the trees
-appear to separate the two sources, and real patients fall on the main simulator's side.
-
 ## 4. Discussion
 
 A language model given only a variable dictionary and a cohort description wrote simulators whose
@@ -501,9 +467,10 @@ data. Fourth, against rows written by the same LLM, the simulator's value lies i
 scale rather than in ranking at equal size.
 
 **Limitations.** (1) MIMIC-IV is widely described in the literature the model was trained on; the
-Brazilian tasks are a partial answer, not an unpublished dataset. (2) One LLM in the main analysis;
-the second, smaller open model (Section 3.8) shows that the result depends on the model's capacity
-and does not tell how other large models would fare. (3) The
+Brazilian tasks are a partial answer, not an unpublished dataset. (2) One LLM; in a sensitivity analysis
+(Supplementary File S3), a smaller open model (Gemma 4 12B) wrote valid simulators for all MIMIC-IV
+tasks but for only 2 of 7 Brazilian ones, and kept only a small part of the gain: the result depends
+on the model's capacity, and other large models were not tested. (3) The
 21-variable MIMIC-IV extraction is not the YAIB hourly time series. (4) Two disease cohorts had fewer
 than 50 deaths. (5) AutoElicit ran with the same LLM as the simulators and without temperature 0.1;
 the comparison with its published LLMs is the one on its own benchmark. (6) The main analysis uses
@@ -538,6 +505,8 @@ tasks reproducible for future methods.
 - **Supplementary File S1.** Analysis plans and dated departures (`docs/02`, `docs/04`, `docs/06`).
 - **Supplementary File S2.** Survey of Brazilian prediction studies and candidate tasks
   (`benchmark_br/docs/01_levantamento.md`).
+- **Supplementary File S3.** Sensitivity analysis with a second, smaller open LLM and a half-and-half
+  mixture of the two simulators (`docs/08_suplementar_segunda_llm.md`).
 - **Supplementary Box S1.** Simulator prompts (`geracao/api/*/g*/*/pedido.json`).
 - **Supplementary Tables.** Per-task results for every generation (`resultados/tabelas/`); LLM-written
   rows (`geracao/linhas_llm/resumo_linhas.json`); AutoElicit main and sensitivity runs
