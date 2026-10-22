@@ -374,7 +374,7 @@ patients reached 0.680 and 0.618.
 | 1,600 (2 cohorts) | 0.796 | 0.805 | 0.785 | 0.784 | 0.745 | 0.752 | 0.735 | 0.746 |
 | all | 0.767 | 0.778 | 0.758 | 0.775 | 0.766 | 0.767 | 0.735 | 0.751 |
 
-At 0 real patients, both simulator columns show the simulator-only model. MIMIC-IV: ten disease cohorts (cohorts smaller than a given *n* drop out of that row). Brazil: seven tasks.
+At 0 real patients, both simulator columns show the simulator-only model. MIMIC-IV: ten disease cohorts (cohorts smaller than a given *n* drop out of that row). Brazil: seven tasks. Per-task values: Supplementary Figures S1 and S2.
 <!-- /ESCADA -->
 
 With few real patients, continued training kept most of the simulator's advantage but stayed
@@ -387,7 +387,7 @@ equal to real-only training (comparison 3).
 Mixing simulated with real patients did not add to this. With all patients, a 1:1 mixture did not
 beat real-only training in MIMIC-IV and was slightly worse in Brazil (comparison 7), and more
 simulated patients made it worse in Brazil, where "all" means up to 16,000 records (comparison 8;
-mean 0.757, 0.750 and 0.745 with 20,000, 50,000 and 100,000). The descriptive grid (Figure 3)
+mean 0.757, 0.750 and 0.745 with 20,000, 50,000 and 100,000). The descriptive grid (Figure 2)
 shows the same pattern: with 25 real patients, any amount of simulated patients added 0.11 to 0.15;
 the gain plateaued from about 5,000 simulated patients; and it faded to zero from 800 real patients,
 turning slightly negative with 1,600 real and 100,000 simulated.
@@ -527,13 +527,14 @@ tasks reproducible for future methods.
 
 ## Figures and supplementary material
 
-- **Figure 1.** AUROC by method and number of real patients, per task (heatmaps): MIMIC-IV
-  (`resultados/figuras/paper_curvas_calor.png`) and Brazil (`brasil_curvas_calor.png`).
-- **Figure 2.** Pre-specified and added comparisons, paired differences per task
-  (`paper_hipoteses_g4.png`, `brasil_hipoteses.png`).
-- **Figure 3.** Real × simulated patients: AUROC and gain over real-only, mean and per task
-  (`grade_mimic_doencas_media.png`, `grade_brasil_tarefas_media.png` and per-task files).
-- **Figure 4.** AutoElicit on its own benchmark (`paper_autoelicit_benchmark.png`).
+- **Figure 1.** Pre-specified and added comparisons, paired differences per task
+  (`resultados/figuras/paper_hipoteses_g4.png`, `brasil_hipoteses.png`).
+- **Figure 2.** Real × simulated patients: mean AUROC and gain over real-only
+  (`grade_mimic_doencas_media.png`, `grade_brasil_tarefas_media.png`).
+- **Figure 3.** AutoElicit on its own benchmark (`paper_autoelicit_benchmark.png`).
+- **Supplementary Figures S1 and S2.** AUROC by method and number of real patients, per task
+  (heatmaps): MIMIC-IV (`paper_curvas_calor.png`) and Brazil (`brasil_curvas_calor.png`).
+- **Supplementary Figure S3.** Real × simulated patients, per task (`grade_*` per-task files).
 - **Supplementary File S1.** Analysis plans and dated departures (`docs/02`, `docs/04`, `docs/06`).
 - **Supplementary File S2.** Survey of Brazilian prediction studies and candidate tasks
   (`benchmark_br/docs/01_levantamento.md`).

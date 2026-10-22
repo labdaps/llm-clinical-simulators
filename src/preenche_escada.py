@@ -28,7 +28,7 @@ def tabela():
                       f"{fmt(x['autoelicit'])} | {fmt(y['so_reais'])} | {fmt(y['continuado'])} | {fmt(y['recalibrado'])} | "
                       f"{fmt(y['autoelicit'])} |")
     nota = ("\nAt 0 real patients, both simulator columns show the simulator-only model. MIMIC-IV: ten disease "
-            "cohorts (cohorts smaller than a given *n* drop out of that row). Brazil: seven tasks.")
+            "cohorts (cohorts smaller than a given *n* drop out of that row). Brazil: seven tasks. Per-task values: Supplementary Figures S1 and S2.")
     return "\n".join(linhas) + "\n" + nota
 
 
