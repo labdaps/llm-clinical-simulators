@@ -252,6 +252,18 @@ pela interface ficam no material suplementar como análise de robustez. O AutoEl
 avaliado em toda a escada de pacientes reais (25, 50, 100, 200, 400, 800, 1.600 e todos), como o
 simulador; os tamanhos novos usam os mesmos priors (sem nova chamada à LLM).
 
+**D10 (22/10/2026, antes de gerar): segunda LLM, aberta e local (exploratória).** Para a limitação
+"uma LLM só", os simuladores das 14 tarefas são escritos também pelo **Gemma 4 12B instruct (QAT,
+Q4_0; `gemma-4-12B-it-QAT-GGUF`, 11,9 bilhões de parâmetros)**, servido por llama.cpp num servidor do
+laboratório (10.60.100.7), com o mesmo pedido, a mesma validação automática, até 2 correções e sem
+seleção por resultado. Diferenças fixadas: raciocínio desligado (`enable_thinking: false`; com ele, o
+modelo não termina nem uma tarefa trivial), temperatura 0,2 e semente 0 (este servidor aceita), saída
+estruturada pelo mesmo esquema. Geração **g6**. Antes deste registro, uma sondagem com 2 tarefas (embolia
+pulmonar e leishmaniose) já tinha sido vista: os dois simuladores foram válidos e deram AUROC 0,822 e
+0,675 sem dado real; um Gemma 4 E2B (cerca de 2 bilhões) não produziu nenhum simulador válido. Avaliação:
+os mesmos braços que dependem do simulador (sinais, só simulador, recalibração, treino continuado) e as
+comparações 1 a 6; relatada como análise exploratória, não confirmatória.
+
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
 listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de

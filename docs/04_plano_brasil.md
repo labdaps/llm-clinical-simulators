@@ -109,3 +109,8 @@ confirmatórias; g1 e g2 (subagentes) passam a análise de sensibilidade.
 `02_plano_confirmatorio.md`: a análise principal usa o simulador da primeira geração pela API (g3)
 e uma elicitação do AutoElicit; g4 e as gerações da interface ficam como robustez; o AutoElicit é
 avaliado em toda a escada de registros reais.
+
+**B7 (22/10/2026, antes de gerar): segunda LLM, aberta e local (exploratória).** Como o D10 de
+`02_plano_confirmatorio.md`, nas 7 tarefas: Gemma 4 12B (QAT, Q4_0) por llama.cpp no servidor do
+laboratório, raciocínio desligado, temperatura 0,2, semente 0, mesmo pedido e validação; geração **g5**.
+A sondagem prévia incluiu a tarefa de leishmaniose (AUROC 0,675 sem dado real).
