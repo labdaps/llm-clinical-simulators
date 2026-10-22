@@ -1,0 +1,7 @@
+{
+ "estado": "falha_final",
+ "rodadas": 3,
+ "erros": [
+  "The program failed with this error:\nTraceback (most recent call last):\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sivep_covid_obito_pediatrico\\simulador.py\", line 140, in <module>\n    simulate()\n    ~~~~~~~~^^\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sivep_covid_obito_pediatrico\\simulador.py\", line 99, in simulate\n    idades, sexo_masc, raca, escolararidade, regiao, zona_urbana, nosocomial,\n                             ^^^^^^^^^^^^^^\nNameError: name 'escolararidade' is not defined. Did you mean: 'escolaridade'?\n"
+ ]
+}

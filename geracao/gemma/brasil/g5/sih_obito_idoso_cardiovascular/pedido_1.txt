@@ -1,0 +1,248 @@
+You are helping with a research study on whether clinical knowledge held by a language model can be turned into synthetic tabular training data.
+
+Below is the specification of the cohort.
+
+<specification>
+# Synthetic cohort specification (knowledge-only generation)
+
+## Population
+
+Admissions of patients aged 60 years or older to hospitals paid by the Brazilian Unified Health
+System (SUS) in the Southeast region (São Paulo, Rio de Janeiro, Minas Gerais, Espírito Santo)
+in 2011 and 2012, whose principal diagnosis was a hypertensive disease, ischaemic heart disease,
+heart failure or stroke. Source: the hospital admission authorisation records (AIH, SIH/SUS),
+an administrative billing system. One row per admission (the same patient can appear more than
+once; the public file does not identify patients). In this period the form had a single field
+for a secondary diagnosis, often left blank.
+
+## Time point
+
+Information known at admission: age, sex, race, principal diagnosis, type of admission, state,
+and the secondary diagnosis field. Length of stay, ICU use, procedures, costs and discharge
+fields are not included.
+
+## Columns (CSV, this exact order and these exact names)
+
+| column | meaning | coding |
+|---|---|---|
+| idade | age at admission | years; never empty |
+| sexo_masc | sex | 1 = male, 0 = female |
+| raca | race/colour recorded on the admission form | 1 white, 2 black, 3 brown (parda), 4 East Asian descent (amarela), 5 Indigenous; empty = not recorded |
+| grupo_dx | group of the principal diagnosis | 1 hypertensive diseases (ICD-10 I10-I15), 2 ischaemic heart disease (I20-I25), 3 heart failure (I50), 4 stroke (I60-I64) |
+| dx_cid | ICD-10 code number of the principal diagnosis within chapter I | for example 10 = I10, 21 = I21, 50 = I50, 63 = I63 |
+| urgencia | type of admission | 1 = urgent/emergency, 0 = elective |
+| diabetes | secondary diagnosis: diabetes mellitus (E10-E14) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| renal_cronica | secondary diagnosis: chronic kidney disease (N18-N19) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| dpoc | secondary diagnosis: chronic lower respiratory disease (J40-J47) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| cancer | secondary diagnosis: malignant neoplasm (C00-C97) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| demencia | secondary diagnosis: dementia (F00-F03, G30) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| hepatopatia | secondary diagnosis: liver disease (K70-K76) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| fa_arritmia | secondary diagnosis: atrial fibrillation or other arrhythmia (I47-I49) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| obesidade | secondary diagnosis: obesity (E66) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| pneumonia | secondary diagnosis: pneumonia (J12-J18) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| icc_sec | secondary diagnosis: heart failure (I50) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| insuf_renal_aguda | secondary diagnosis: acute kidney failure (N17) | 1 = recorded as the secondary diagnosis, 0 = not recorded |
+| tem_dx_secundario | any secondary diagnosis recorded | 1 = yes, 0 = no |
+| uf | state of the hospital | 1 São Paulo, 2 Rio de Janeiro, 3 Minas Gerais, 4 Espírito Santo |
+| outcome | death in hospital during this admission | 1 = yes, 0 = no; never empty |
+
+Use a dot as decimal separator. Empty cell = missing.
+
+## What you may use
+
+Only your own knowledge. No real record, no outcome rate, no distribution and no rate of
+missing fields from the real dataset is given to you.
+</specification>
+
+Task: write a Python simulator that samples synthetic patients for that cohort, using ONLY your own knowledge of medicine, epidemiology and of how these Brazilian health information systems are filled in. Design it as a small generative/causal model:
+1. Latent factors first (for example case mix and subtypes within this population, severity, social and regional context, comorbid state).
+2. The recorded variables conditional on those latents, with realistic distributions, correlations between variables and plausible bounds.
+3. The outcome as a probabilistic function of the latent state and the recorded variables. The outcome rate and all distributions are your decision from what you know.
+4. A recording model: in these systems many fields are left blank or marked "unknown". Decide, field by field, the probability that the value is missing (empty cell), as a function of the latent state and of the setting (region, period, type of service), from what you know of how these forms are filled in Brazil: which fields belong to the same section of the form and go missing together, which are routinely filled, and how completeness relates to the patient and to the place. Use a separate random stream for the recording model.
+
+Hard rules:
+- Use ONLY your own knowledge. No real patient data, outcome rate, distribution or rate of missing values from the real dataset is given to you.
+- Use only the Python standard library and numpy (run with `python`, Python 3.11). No pandas.
+- Fixed seed, deterministic output.
+
+Deliverables, returned as the fields of a JSON object (you cannot run code here; we will run your program and report any error back to you):
+1. `simulador_py` — the complete Python program. `python simulador.py 20000 saida.csv` writes N rows with the exact header and column order of the specification; missing values are empty cells; columns marked "never empty" in the specification are never empty.
+2. `sinais` — for each of the 19 predictor columns, an entry with the column name and 1, -1 or 0: your textbook expectation of the direction of its association with the outcome in this cohort (1 = higher value means higher risk, -1 = higher value means lower risk, 0 = no clear direction or not ordinal).
+3. `relato` — briefly: the latent structure, the outcome rate you expect the program to produce, and the main relationships you encoded.
+
+You already answered this request once. We ran the program from your answer and the checks below failed. Return the full corrected JSON object (all three fields).
+
+<previous_program>
+import sys
+import json
+import random
+import numpy as np
+
+# Set seed for reproducibility
+np.random.seed(42)
+random.seed(42)
+
+def simulate():
+    if len(sys.argv) < 3:
+        print("Usage: python simulador.py <N> <output_file>")
+        return
+    
+    n_samples = int(sys.argv[1])
+    output_file = sys.argv[2]
+    
+    # Latent Factors
+    # 1. Severity (0-1): High severity increases risk and probability of comorbidities
+    # 2. Age_Factor (0-1): Higher age increases risk
+    # 3. Comorbidity_Load (0-1): High load increases risk and probability of secondary dx
+    # 4. Social_Vulnerability (0-1): Higher vulnerability (often linked to specific regions/races)
+    
+    # Pre-allocate arrays for speed
+    # Columns: idade, sexo_masc, raca, grupo_dx, dx_cid, urgencia, diabetes, renal_cronica, 
+    # dpoc, cancer, demencia, hepatopatia, fa_arritmia, obesidade, pneumonia, icc_sec, 
+    # insuf_renal_aguda, tem_dx_secundario, uf, outcome
+    
+    data = []
+    
+    for _ in range(n_samples):
+        # Latent variables
+        severity = np.random.beta(2, 5)
+        age_factor = np.random.beta(3, 7)
+        comorbidity_load = np.random.beta(2, 8)
+        social_vulnerability = np.random.beta(2, 8)
+        
+        # 1. idade (Age)
+        # Mean age ~ 68, skewed towards older
+        idade = int(np.random.gamma(shape=5, scale=10) + 40)
+        if idade < 60: idade = 60
+        
+        # 2. sexo_masc
+        # Slightly more males in cardiovascular events
+        sexo_masc = 1 if np.random.rand() < 0.55 else 0
+        
+        # 3. raca
+        # Distribution based on SE Brazil demographics
+        raca = np.random.choice([1, 2, 3, 4, 5, None], p=[0.5, 0.3, 0.15, 0.03, 0.02, 0.02])
+        
+        # 4. grupo_dx
+        # Distribution: 1: Hypertensive, 2: Ischaemic, 3: Heart Failure, 4: Stroke
+        # Ischaemic and Stroke are high severity
+        p_grupo = [0.35, 0.30, 0.15, 0.20]
+        grupo_dx = np.random.choice([1, 2, 3, 4], p=p_grupo)
+        
+        # 5. dx_cid
+        # Mapping ICD-10 codes
+        cid_map = {1: [10, 11, 12, 13, 14, 15], 2: [20, 21, 22, 23, 24, 25], 3: [50], 4: [60, 61, 62, 63, 64]}
+        dx_cid = np.random.choice(cid_map[grupo_dx])
+        
+        # 6. urgencia
+        # Higher severity = higher urgency
+        urgencia = 1 if np.random.rand() < (0.4 + 0.5 * severity) else 0
+        
+        # Secondary Diagnoses (Probabilities influenced by latents and primary dx)
+        # Logic: Diabetes and Renal Chronic are very common in Hypertensive (grupo 1)
+        # Pneumonia is common in elderly and heart failure
+        # ICC_sec is common in Heart Failure (grupo 3)
+        
+        def get_dx(base_p, latent_mod):
+            p = base_p + latent_mod
+            return 1 if np.random.rand() < np.clip(p, 0, 1) else 0
+        
+        diabetes = get_dx(0.2, 0.1 * comorbidity_load + (0.3 if grupo_dx == 1 else 0))
+        renal_cronica = get_dx(0.1, 0.1 * comorbidity_load + (0.2 if grupo_dx == 1 else 0))
+        dpoc = get_dx(0.1, 0.1 * comorbidity_load + (0.1 if idade > 75 else 0))
+        cancer = get_dx(0.05, 0.1 * comorbidity_load)
+        demencia = get_dx(0.05, 0.1 * comorbidity_load + (0.1 if idade > 80 else 0))
+        hepatopatia = get_dx(0.05, 0.1 * comorbidity_load)
+        fa_arritmia = get_dx(0.1, 0.1 * comorbidity_load + (0.2 if grupo_dx == 3 else 0))
+        obesidade = get_dx(0.3, 0.1 * comorbidity_load)
+        pneumonia = get_dx(0.1, 0.2 * severity + (0.2 if grupo_dx == 3 else 0))
+        icc_sec = get_dx(0.1, 0.3 if grupo_dx == 3 else 0.1 * comorbidity_load)
+        insuf_renal_aguda = get_dx(0.05, 0.2 * severity)
+        
+        tem_dx_secundario = 1 if any([diabetes, renal_cronica, dpoc, cancer, demencia, 
+                                       hepatopatia, fa_arritmia, obesidade, pneumonia, 
+                                       icc_sec, insuf_renal_aguda]) else 0
+        
+        # 18. uf
+        uf = np.random.choice([1, 2, 3, 4], p=[0.4, 0.3, 0.2, 0.1])
+        
+        # 19. outcome (Death)
+        # Logistic-like probability
+        # Base risk + age + severity + comorbidities
+        log_odds = -4.0 + (idade * 0.03) + (severity * 3.0) + (comorbidity_load * 2.0) + (urgencia * 1.5)
+        prob_death = 1 / (1 + np.exp(-log_odds))
+        outcome = 1 if np.random.rand() < prob_death else 0
+        
+        # Recording Model (Missingness)
+        # Fields are often missing in SUS records if not clinically relevant or if the form is rushed
+        # raca is often missing
+        raca_final = raca
+        if raca_final is not None and np.random.rand() < 0.15: raca_final = None
+        
+        # Secondary diagnoses are often missing if not recorded as the primary focus
+        # Probability of missingness increases if tem_dx_secundario is 0
+        dx_fields = [diabetes, renal_cronica, dpoc, cancer, demencia, 
+                      hepatopatia, fa_arritmia, obesidade, pneumonia, 
+                      icc_sec, insuf_renal_aguda]
+        
+        # If no secondary dx was recorded, many fields will be empty (0 is recorded, None is empty)
+        # In the SUS system, if it's not there, it's often just empty.
+        # We simulate 'empty' as None.
+        
+        # Probability of a field being empty given it was not recorded as a secondary diagnosis
+        # If tem_dx_secundario is 0, the probability of a field being empty is high (0.8)
+        # If tem_dx_secundario is 1, the probability of a field being empty is lower (0.3)
+        
+        processed_dx = []
+        for dx in dx_fields:
+            if dx == 0:
+                # If it's 0, it might be 'not recorded' (empty) or 'recorded as 0' (not applicable)
+                # In many SUS forms, if not present, it's empty.
+                if np.random.rand() < (0.8 if tem_dx_secundario == 0 else 0.3):
+                    processed_dx.append(None)
+                else:
+                    processed_dx.append(0)
+            else:
+                processed_dx.append(1)
+        
+        # Re-assigning processed dx values
+        diabetes, renal_cronica, dpoc, cancer, demencia, hepatopatia, 
+        fa_arritmia, obesidade, pneumonia, icc_sec, insuf_renal_aguda = processed_dx
+        
+        # Final row construction
+        row = [idade, sexo_masc, raca_final, grupo_dx, dx_cid, urgencia, 
+                diabetes, renal_cronica, dpoc, cancer, demencia, hepatopatia, 
+                fa_arritmia, obesidade, pneumonia, icc_sec, insuf_renal_aguda, 
+                tem_dx_secundario, uf, outcome]
+        data.append(row)
+        
+    # Write to CSV
+    header = ["idade", "sexo_masc", "raca", "grupo_dx", "dx_cid", "urgencia", 
+                "diabetes", "renal_cronica", "dpoc", "cancer", "demencia", 
+                "hepatopatia", "fa_arritmia", "obesidade", "pneumonia", 
+                "icc_sec", "insuf_renal_aguda", "tem_dx_secundario", "uf", "outcome"]
+    
+    with open(output_file, 'w') as f:
+        f.write(",".join(header) + "\n")
+        for r in data:
+            # Handle None as empty string
+            line = [str(x) if x is not None else "" for x in r]
+            f.write(",".join(line) + "\n")
+
+if __name__ == "__main__":
+    simulate()
+
+</previous_program>
+
+<failed_checks>
+The program failed with this error:
+Traceback (most recent call last):
+  File "D:\Labdaps\09_Projetos_Paralelos\Sintetico_LLM_Tabular\geracao\gemma\brasil\g5\sih_obito_idoso_cardiovascular\simulador.py", line 158, in <module>
+    simulate()
+    ~~~~~~~~^^
+  File "D:\Labdaps\09_Projetos_Paralelos\Sintetico_LLM_Tabular\geracao\gemma\brasil\g5\sih_obito_idoso_cardiovascular\simulador.py", line 49, in simulate
+    raca = np.random.choice([1, 2, 3, 4, 5, None], p=[0.5, 0.3, 0.15, 0.03, 0.02, 0.02])
+  File "numpy/random/mtrand.pyx", line 999, in numpy.random.mtrand.RandomState.choice
+ValueError: probabilities do not sum to 1
+
+</failed_checks>

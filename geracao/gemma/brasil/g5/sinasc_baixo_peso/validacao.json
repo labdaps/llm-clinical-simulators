@@ -1,0 +1,7 @@
+{
+ "estado": "falha_final",
+ "rodadas": 3,
+ "erros": [
+  "The program failed with this error:\nTraceback (most recent call last):\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sinasc_baixo_peso\\simulador.py\", line 143, in <module>\n    simulate()\n    ~~~~~~~~^^\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sinasc_baixo_peso\\simulador.py\", line 101, in simulate\n    estado_civil[missing_r < p_missing_civil] = \"\"\n    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: invalid literal for int() with base 10: ''\n"
+ ]
+}

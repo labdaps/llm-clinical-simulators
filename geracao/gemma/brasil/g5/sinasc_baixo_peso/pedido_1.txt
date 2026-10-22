@@ -1,0 +1,219 @@
+You are helping with a research study on whether clinical knowledge held by a language model can be turned into synthetic tabular training data.
+
+Below is the specification of the cohort.
+
+<specification>
+# Synthetic cohort specification (knowledge-only generation)
+
+## Population
+
+All live births between 2019 and 2023 to mothers resident in the state of São Paulo, Brazil,
+registered in the national live-birth information system (SINASC). Each row is one live-born
+baby, from the live-birth declaration (Declaração de Nascido Vivo) filled in at the place of
+birth, mostly hospitals. Twins and triplets appear as separate rows.
+
+## Time point
+
+The prediction is made **before delivery**: only information about the mother, her obstetric
+history, whether the pregnancy is multiple, and antenatal care is used. Gestational age at
+birth, type of delivery, Apgar scores and the baby's sex are not included.
+
+## Columns (CSV, this exact order and these exact names)
+
+| column | meaning | coding |
+|---|---|---|
+| idade_mae | mother's age | years |
+| estado_civil | mother's marital status | 1 single, 2 married, 3 widowed, 4 separated/divorced, 5 consensual union; empty = unknown |
+| escolaridade | mother's schooling | 0 none, 1 primary 1st-5th grade, 2 primary 6th-9th grade, 3 secondary, 4 incomplete higher education, 5 complete higher education; empty = unknown |
+| raca | mother's self-declared race/colour | 1 white, 2 black, 3 East Asian descent (amarela), 4 brown (parda), 5 Indigenous; empty = unknown |
+| qtdfilvivo | number of previous children born alive | count |
+| qtdfilmort | number of previous fetal losses and abortions | count |
+| qtdgestant | number of previous pregnancies | count |
+| qtdpartnor | number of previous vaginal deliveries | count |
+| qtdpartces | number of previous caesarean deliveries | count |
+| gravidez_multipla | multiple pregnancy | 1 = twins or more, 0 = singleton |
+| consultas_prenatal | number of antenatal care visits | count |
+| mes_inicio_prenatal | gestational month when antenatal care started | 1 to 9 |
+| outcome | low birth weight: birth weight below 2,500 g | 1 = yes, 0 = no; never empty |
+
+Use a dot as decimal separator. Empty cell = missing.
+
+## What you may use
+
+Only your own knowledge. No real record, no outcome rate, no distribution and no rate of
+missing fields from the real dataset is given to you.
+</specification>
+
+Task: write a Python simulator that samples synthetic patients for that cohort, using ONLY your own knowledge of medicine, epidemiology and of how these Brazilian health information systems are filled in. Design it as a small generative/causal model:
+1. Latent factors first (for example case mix and subtypes within this population, severity, social and regional context, comorbid state).
+2. The recorded variables conditional on those latents, with realistic distributions, correlations between variables and plausible bounds.
+3. The outcome as a probabilistic function of the latent state and the recorded variables. The outcome rate and all distributions are your decision from what you know.
+4. A recording model: in these systems many fields are left blank or marked "unknown". Decide, field by field, the probability that the value is missing (empty cell), as a function of the latent state and of the setting (region, period, type of service), from what you know of how these forms are filled in Brazil: which fields belong to the same section of the form and go missing together, which are routinely filled, and how completeness relates to the patient and to the place. Use a separate random stream for the recording model.
+
+Hard rules:
+- Use ONLY your own knowledge. No real patient data, outcome rate, distribution or rate of missing values from the real dataset is given to you.
+- Use only the Python standard library and numpy (run with `python`, Python 3.11). No pandas.
+- Fixed seed, deterministic output.
+
+Deliverables, returned as the fields of a JSON object (you cannot run code here; we will run your program and report any error back to you):
+1. `simulador_py` — the complete Python program. `python simulador.py 20000 saida.csv` writes N rows with the exact header and column order of the specification; missing values are empty cells; columns marked "never empty" in the specification are never empty.
+2. `sinais` — for each of the 12 predictor columns, an entry with the column name and 1, -1 or 0: your textbook expectation of the direction of its association with the outcome in this cohort (1 = higher value means higher risk, -1 = higher value means lower risk, 0 = no clear direction or not ordinal).
+3. `relato` — briefly: the latent structure, the outcome rate you expect the program to produce, and the main relationships you encoded.
+
+You already answered this request once. We ran the program from your answer and the checks below failed. Return the full corrected JSON object (all three fields).
+
+<previous_program>
+import numpy as np
+import sys
+import csv
+
+def simulate():
+    if len(sys.argv) < 3:
+        print("Usage: python simulador.py <N> <output_file>")
+        return
+    
+    n_rows = int(sys.argv[1])
+    output_file = sys.argv[2]
+    
+    np.random.seed(42)
+
+    # Latent Factors
+    # 1. Socioeconomic Status (SES): 0=Low, 1=Medium, 2=High
+    # 2. Obstetric Risk (OR): 0=Low, 1=Moderate, 2=High
+    # 3. Biological Vulnerability (BV): 0=Low, 1=High
+    
+    ses = np.random.choice([0, 1, 2], n_rows, p=[0.6, 0.3, 0.1])
+    or_risk = np.random.choice([0, 1, 2], n_rows, p=[0.7, 0.2, 0.1])
+    bv_risk = np.random.choice([0, 1], n_rows, p=[0.85, 0.15])
+
+    # Predictor Distributions based on Latents
+    # idade_mae
+    idade_mae = np.random.normal(28, 5, n_rows).astype(int)
+    idade_mae = np.clip(idade_mae, 15, 50)
+    # Shift age higher for low SES
+    idade_mae[ses == 0] += 2
+
+    # estado_civil (1:single, 2:married, 3:widowed, 4:separated, 5:consensual)
+    estado_civil = np.random.choice([1, 2, 3, 4, 5], n_rows, p=[0.3, 0.4, 0.05, 0.1, 0.15])
+    
+    # escolaridade (0:none, 1:primary, 2:primary_high, 3:secondary, 4:inc_high, 5:comp_high)
+    escolaridade = np.random.choice([0, 1, 2, 3, 4, 5], n_rows, p=[0.1, 0.2, 0.2, 0.3, 0.1, 0.1])
+    escolaridade[ses == 0] = np.random.choice([0, 1, 2], n_rows[ses == 0], p=[0.6, 0.3, 0.1])
+    escolaridade[ses == 2] = np.random.choice([4, 5], n_rows[ses == 2], p=[0.4, 0.6])
+
+    # raca (1:white, 2:black, 3:east_asian, 4:brown, 5:indigenous)
+    raca = np.random.choice([1, 2, 3, 4, 5], n_rows, p=[0.4, 0.3, 0.01, 0.25, 0.04])
+
+    # Obstetric History
+    qtdgestant = np.random.poisson(2, n_rows).astype(int)
+    qtdgestant = np.clip(qtdgestant, 1, 10)
+    
+    qtdfilvivo = np.random.poisson(1.5, n_rows).astype(int)
+    qtdfilvivo = np.minimum(qtdfilvivo, qtdgestant)
+    
+    qtdfilmort = np.random.poisson(0.5, n_rows).astype(int)
+    qtdfilmort = np.minimum(qtdfilmort, qtdgestant - qtdfilvivo)
+    
+    # Previous deliveries (simplified logic)
+    qtdpartnor = np.random.poisson(1.5, n_rows).astype(int)
+    qtdpartces = np.random.poisson(0.5, n_rows).astype(int)
+    
+    # gravidez_multipla (1=twins+, 0=singleton)
+    gravidez_multipla = np.random.choice([0, 1], n_rows, p=[0.95, 0.05])
+    
+    # Antenatal Care
+    consultas_prenatal = np.random.poisson(6, n_rows).astype(int)
+    # Low SES usually starts later
+    consultas_prenatal[ses == 0] -= 2
+    consultas_prenatal = np.clip(consultas_prenatal, 0, 20)
+    
+    mes_inicio_prenatal = np.random.choice([1, 2, 3, 4, 5, 6, 7, 8, 9], n_rows, p=[0.1, 0.1, 0.2, 0.2, 0.2, 0.1, 0.05, 0.03, 0.02])
+    
+    # Outcome Logic (Low Birth Weight < 2500g)
+    # Base probability
+    prob_lbw = 0.05
+    
+    # Risk factors
+    prob_lbw += (gravidez_multipla * 0.3)
+    prob_lbw += (bv_risk * 0.15)
+    prob_lbw += (or_risk * 0.1)
+    
+    # SES and Education impacts
+    if ses == 0: prob_lbw += 0.15
+    if escolaridade < 2: prob_lbw += 0.05
+    
+    # Antenatal care protection
+    if consultas_prenatal > 6: prob_lbw -= 0.05
+    if mes_inicio_prenatal > 4: prob_lbw += 0.05
+    
+    # Age impact (U-shaped, but higher risk at extremes)
+    if idade_mae < 18 or idade_mae > 35: prob_lbw += 0.1
+    
+    # Final probability clamping
+    prob_lbw = np.clip(prob_lbw, 0.01, 0.8)
+    outcome = (np.random.rand(n_rows) < prob_lbw).astype(int)
+
+    # Recording Model (Missingness)
+    # Separate random stream for missingness
+    missing_r = np.random.rand(n_rows)
+    
+    # Probabilities of being empty
+    # SES 0 (Low) has higher missingness in some fields
+    p_missing_civil = 0.05 + (0.2 * (ses == 0))
+    p_missing_escol = 0.05 + (0.1 * (ses == 0))
+    p_missing_raca = 0.05
+    p_missing_hist = 0.1
+    p_missing_prenat = 0.05
+    
+    # Apply missingness
+    estado_civil[missing_r < p_missing_civil] = ""
+    escolaridade[missing_r < p_missing_escol] = ""
+    raca[missing_r < p_missing_raca] = ""
+    
+    # Grouped missingness (History)
+    hist_mask = missing_r < p_missing_hist
+    qtdfilvivo[hist_mask] = ""
+    qtdfilmort[hist_mask] = ""
+    qtdgestant[hist_mask] = ""
+    qtdpartnor[hist_mask] = ""
+    qtdpartces[hist_mask] = ""
+    
+    # Prenatal group
+    prenat_mask = missing_r < p_missing_prenat
+    consultas_prenatal[prenat_mask] = ""
+    mes_inicio_prenatal[prenat_mask] = ""
+
+    # Write to CSV
+    headers = ["idade_mae", "estado_civil", "escolaridade", "raca", "qtdfilvivo", 
+                 "qtdfilmort", "qtdgestant", "qtdpartnor", "qtdpartces", 
+                 "gravidez_multipla", "consultas_prenatal", "mes_inicio_prenatal", "outcome"]
+    
+    with open(output_file, 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(headers)
+        
+        data = np.column_stack((
+            idade_mae, estado_civil, escolaridade, raca, qtdfilvivo, 
+            qtdfilmort, qtdgestant, qtdpartnor, qtdpartces, 
+            gravidez_multipla, consultas_prenatal, mes_inicio_prenatal, outcome
+        ))
+        
+        for row in data:
+            writer.writerow(row)
+
+if __name__ == "__main__":
+    simulate()
+</previous_program>
+
+<failed_checks>
+The program failed with this error:
+Traceback (most recent call last):
+  File "D:\Labdaps\09_Projetos_Paralelos\Sintetico_LLM_Tabular\geracao\gemma\brasil\g5\sinasc_baixo_peso\simulador.py", line 140, in <module>
+    simulate()
+    ~~~~~~~~^^
+  File "D:\Labdaps\09_Projetos_Paralelos\Sintetico_LLM_Tabular\geracao\gemma\brasil\g5\sinasc_baixo_peso\simulador.py", line 36, in simulate
+    escolaridade[ses == 0] = np.random.choice([0, 1, 2], n_rows[ses == 0], p=[0.6, 0.3, 0.1])
+                                                         ~~~~~~^^^^^^^^^^
+TypeError: 'int' object is not subscriptable
+
+</failed_checks>

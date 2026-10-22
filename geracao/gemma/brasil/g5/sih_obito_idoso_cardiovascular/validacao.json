@@ -1,0 +1,7 @@
+{
+ "estado": "falha_final",
+ "rodadas": 3,
+ "erros": [
+  "The program failed with this error:\nTraceback (most recent call last):\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sih_obito_idoso_cardiovascular\\simulador.py\", line 151, in <module>\n    simulate()\n    ~~~~~~~~^^\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sih_obito_idoso_cardiovascular\\simulador.py\", line 128, in simulate\n    fa_arritmia, obesidade, pneumonia, icc_sec, insuf_renal_aguda = processed_dx\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nValueError: too many values to unpack (expected 5, got 11)\n"
+ ]
+}

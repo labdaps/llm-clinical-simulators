@@ -1,0 +1,7 @@
+{
+ "estado": "falha_final",
+ "rodadas": 3,
+ "erros": [
+  "The program failed with this error:\nTraceback (most recent call last):\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sinan_tb_abandono\\simulador.py\", line 138, in <module>\n    simulate()\n    ~~~~~~~~^^\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sinan_tb_abandono\\simulador.py\", line 36, in simulate\n    escolaridade = np.random.choice([0, 1, 2, 3, 4, 5, 6, 7, 8], size=n_samples, p=p_escolaridade)\n  File \"numpy/random/mtrand.pyx\", line 999, in numpy.random.mtrand.RandomState.choice\nValueError: probabilities do not sum to 1\n"
+ ]
+}

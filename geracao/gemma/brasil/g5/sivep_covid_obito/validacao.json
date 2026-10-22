@@ -1,0 +1,7 @@
+{
+ "estado": "falha_final",
+ "rodadas": 3,
+ "erros": [
+  "The program failed with this error:\nTraceback (most recent call last):\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sivep_covid_obito\\simulador.py\", line 150, in <module>\n    simulate()\n    ~~~~~~~~^^\n  File \"D:\\Labdaps\\09_Projetos_Paralelos\\Sintetico_LLM_Tabular\\geracao\\gemma\\brasil\\g5\\sivep_covid_obito\\simulador.py\", line 93, in simulate\n    outcome = np.random.choice([0, 1], n_patients, p=[1-prob_death, prob_death])\n  File \"numpy/random/mtrand.pyx\", line 990, in numpy.random.mtrand.RandomState.choice\nValueError: 'p' must be 1-dimensional\n"
+ ]
+}

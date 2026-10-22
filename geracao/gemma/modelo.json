@@ -1,0 +1,15 @@
+{
+ "id": "gemma-4-12B-it-QAT-GGUF",
+ "n_params": 11907350576,
+ "ftype": "Q4_0",
+ "n_ctx": 143360,
+ "params": {
+  "temperature": 0.2,
+  "seed": 0,
+  "max_tokens": 32000,
+  "chat_template_kwargs": {
+   "enable_thinking": false
+  }
+ },
+ "consultado_em": "2026-10-22 15:58:18"
+}

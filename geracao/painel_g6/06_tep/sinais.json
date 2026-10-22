@@ -1,0 +1,23 @@
+{
+ "age": 1,
+ "male": 0,
+ "wbc_max": 1,
+ "hematocrit_min": 1,
+ "platelets_min": -1,
+ "bun_max": 1,
+ "creatinine_max": 1,
+ "glucose_max": 1,
+ "calcium_min": -1,
+ "sodium_min": -1,
+ "potassium_max": 1,
+ "bicarbonate_min": -1,
+ "aniongap_max": 1,
+ "lactate_max": 1,
+ "ast_max": 1,
+ "alt_max": 1,
+ "bilirubin_max": 1,
+ "albumin_min": -1,
+ "ldh_max": 1,
+ "inr_max": 1,
+ "lipase_max": 1
+}
