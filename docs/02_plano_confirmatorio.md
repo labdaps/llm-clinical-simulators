@@ -264,6 +264,14 @@ pulmonar e leishmaniose) já tinha sido vista: os dois simuladores foram válido
 os mesmos braços que dependem do simulador (sinais, só simulador, recalibração, treino continuado) e as
 comparações 1 a 6; relatada como análise exploratória, não confirmatória.
 
+**D11 (22/10/2026, pós-hoc, depois de ver os primeiros resultados da g6): mistura de dois
+simuladores (exploratória).** Pergunta do pesquisador: juntar metade dos pacientes simulados do
+Claude e metade do Gemma ajuda? Geração **g7** = 10.000 pacientes sorteados (semente 0) do conjunto
+da g4 + 10.000 da g6, embaralhados, mesmas 14 tarefas, nenhuma chamada nova de LLM. Sinais: os da
+g4 (o braço de sinais não é relatado para a g7). Avaliação: só simulador, recalibração e treino
+continuado em toda a escada, comparados com a g4 e a g6. Decidida depois de ver 7 tarefas da g6,
+por isso relatada como exploratória e pós-hoc.
+
 **D3 (16 e 17/10/2026): higiene das instâncias.** Algumas instâncias das gerações 2 e 3
 gravaram scripts de checagem na pasta temporária da sessão (fora da pasta de trabalho), e duas
 listaram essa pasta, vendo apenas nomes de arquivos; todas relatam não ter aberto dado de
