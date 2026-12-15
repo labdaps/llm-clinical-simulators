@@ -14,7 +14,7 @@ Simuladores LLM tabulares sobre MIMIC-IV e BR-HealthBench; manuscrito único em 
 
 ### EM PROGRESSO (parado aqui, para retomar)
 - [ ] **Autores do manuscrito**: o README diz que falta preencher; `docs/07_manuscrito.md` lista só uma pessoa na linha "Authors" (a conferir se é a lista final).
-  - **Como retomar:** `cd ~/Projetos/llm-clinical-simulators && grep -n "Authors" docs/07_manuscrito.md`
+  - **Como retomar:** na raiz do repositório, `grep -n "Authors" docs/07_manuscrito.md`
 
 ### PROXIMOS PASSOS NA ORDEM
 - [ ] **YAIB oficial no MIMIC-IV 2.2 ou extração própria**: o import do chartevents precisa de dezenas de GB de disco temporário e não coube na máquina; o paper usa a extração própria das 52 variáveis no 2.2 e o pipeline oficial rodado no 3.1. Fonte: README.md, "Próximo passo bloqueante".
